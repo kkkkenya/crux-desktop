@@ -159,6 +159,7 @@ export function HubDialog({ bridge, onClose }: { bridge: CruxBridge | undefined;
 	const [files, setFiles] = useState<CruxFile[] | null>(null);
 	const [note, setNote] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
+	const [exploring, setExploring] = useState(false); // "Explore files from other units": the search for any unit
 	const [busy, setBusy] = useState<string | null>(null); // "sign-in" or "files"
 	const [downloading, setDownloading] = useState<ReadonlySet<string>>(new Set()); // file ids, across unit switches
 	const [message, setMessage] = useState<string>("");
@@ -352,14 +353,21 @@ export function HubDialog({ bridge, onClose }: { bridge: CruxBridge | undefined;
 										))}
 									</div>
 								)}
+								{(units?.mine.length ?? 0) > 0 && !exploring ? (
+									<Button type="button" variant="outline" size="sm" className="cursor-pointer" onClick={() => setExploring(true)} data-testid="hub-explore">
+										Explore files from other units
+									</Button>
+								) : (
 								<Input
+									autoFocus={exploring}
 									value={query}
 									onChange={(event) => setQuery(event.target.value)}
-									placeholder={units === null ? "Loading units…" : "Find a unit by code or name, e.g. EMM 302"}
+									placeholder={units === null ? "Loading units…" : "Any unit, by code or name, e.g. ECU 105 or Thermodynamics"}
 									aria-label="Find a unit"
 									disabled={units === null}
 									data-testid="hub-unit-search"
 								/>
+								)}
 								{matches.length > 0 && (
 									<ul className="mt-2 flex flex-col">
 										{matches.map((u) => (
