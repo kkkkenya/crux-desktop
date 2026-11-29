@@ -115,7 +115,7 @@ it("files: only hub rows, without their extracted text, and already-downloaded o
 		{ id: "local-abc", name: "mine.docx", paper: false, local: true },
 	] } };
 	const out = await hub().files("EMM 302");
-	assert.equal(apiCalls[0], "/api/library?unit=EMM%20302");
+	assert.equal(apiCalls[0], "/api/library?unit=EMM%20302&lite=1", "list calls ask for names only");
 	assert.deepEqual(out, { note: "2 files", files: [
 		{ id: "41", name: "CAT 1 2024.pdf", paper: true, pages: 3, path: already },
 		{ id: "42", name: "Torsion notes.pdf", paper: false, pages: 20, path: null },
@@ -137,7 +137,7 @@ it("download: saves under Documents/Crux/Hub/<unit>, and the second time uses th
 	apiCalls = [];
 	const second = await hub().download("EMM 302", "42", "Torsion notes.pdf");
 	assert.deepEqual(second, { path: expected, left: null, cached: true });
-	assert.deepEqual(apiCalls, [], "a saved file must not ask Crux for another link");
+	assert.deepEqual(apiCalls.filter((c) => c.includes("/download")), [], "a saved file must not ask Crux for another link");
 	assert.equal(fetched.length, 1);
 });
 
@@ -215,4 +215,126 @@ it("safeSegment: one safe folder or file name, whatever the hub called the file"
 	assert.equal(safeSegment("CON", "file-4"), "file-4");
 	assert.equal(safeSegment("nul.txt", "file-5"), "file-5");
 	assert.ok(safeSegment("x".repeat(400), "f").length <= 150);
+});
+
+it("download: the text Crux read is saved beside the PDF (asked for once, without lite); no text means no sidecar", async () => {
+	routes["/api/files/61/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/6/a.pdf", name: "a.pdf", left: 1 } };
+	routes["/api/files/62/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/7/b.pdf", name: "b.pdf", left: 0 } };
+	routes["/api/library"] = { status: 200, body: { files: [
+		{ id: 61, name: "a.pdf", pages: 2, text: "Scanned paper, read by OCR" },
+		{ id: 62, name: "b.pdf", pages: 2, text: "" },
+	] } };
+	globalThis.fetch = (async () => new Response("PDFBYTES", { status: 200 })) as typeof fetch;
+	const h = hub();
+	const a = await h.download("EMM 302", "61", "a.pdf");
+	const b = await h.download("EMM 302", "62", "b.pdf");
+	assert.deepEqual(JSON.parse(fs.readFileSync(`${a.path}.text.json`, "utf8")), { source: "crux", pages: 2, text: "Scanned paper, read by OCR" });
+	assert.equal(fs.existsSync(`${b.path}.text.json`), false);
+	assert.ok(apiCalls.includes("/api/library?unit=EMM%20302"), "the text call has no lite");
+});
+
+it("download: a download that hangs times out at 60 s and is tried once more, then fails", async (t) => {
+	routes["/api/files/70/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/8/h.pdf", name: "h.pdf", left: 1 } };
+	let attempts = 0;
+	globalThis.fetch = ((_url: URL, init: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+		attempts++;
+		init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+	})) as unknown as typeof fetch;
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const job = hub().download("EMM 302", "70", "h.pdf");
+	const outcome = job.then(() => "saved", (err: Error & { code?: string }) => err.code);
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	await flush(); await flush();
+	assert.equal(attempts, 1);
+	t.mock.timers.tick(59_999);
+	await flush();
+	assert.equal(attempts, 1, "not before 60 s");
+	t.mock.timers.tick(1);
+	await flush(); await flush();
+	assert.equal(attempts, 2, "tried once more");
+	t.mock.timers.tick(60_000);
+	assert.equal(await outcome, "offline");
+	assert.equal(attempts, 2, "and no third try");
+	assert.equal(apiCalls.filter((c) => c === "/api/files/70/download").length, 1, "the retry reuses the link: one download counted");
+});
+
+it("download: a dropped first try is retried once and the file is saved", async () => {
+	routes["/api/files/71/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/9/r.pdf", name: "r.pdf", left: 1 } };
+	let attempts = 0;
+	globalThis.fetch = (async () => { attempts++; if (attempts === 1) throw new Error("reset"); return new Response("OK", { status: 200 }); }) as typeof fetch;
+	const out = await hub().download("EMM 302", "71", "r.pdf");
+	assert.equal(attempts, 2);
+	assert.equal(fs.readFileSync(out.path, "utf8"), "OK");
+});
+
+it("download: at most three run at a time", async () => {
+	for (let i = 80; i < 86; i++) routes[`/api/files/${i}/download`] = { status: 200, body: { url: `https://cdn.discordapp.com/attachments/1/${i}/f.pdf`, name: "f.pdf", left: 1 } };
+	let active = 0, peak = 0;
+	globalThis.fetch = (async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 15)); active--; return new Response("X", { status: 200 }); }) as typeof fetch;
+	const h = hub();
+	const all = await Promise.all([80, 81, 82, 83, 84, 85].map((i) => h.download("EMM 302", String(i), `f${i}.pdf`)));
+	assert.equal(all.length, 6);
+	assert.equal(peak, 3);
+});
+
+it("download: a stream that keeps sending for over 60 s succeeds; one that stalls for 60 s aborts", async (t) => {
+	routes["/api/files/90/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/90/s.pdf", name: "s.pdf", left: 1 } };
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	// A stream whose next chunk is released by the test; aborting the fetch errors the read.
+	let release = null as (() => void) | null;
+	const stream = (signal: AbortSignal, chunks: number) => {
+		let sent = 0;
+		return new ReadableStream({
+			pull: (controller) => new Promise<void>((resolve, reject) => {
+				signal.addEventListener("abort", () => reject(new Error("aborted")));
+				release = () => { if (++sent > chunks) controller.close(); else controller.enqueue(new Uint8Array([1])); resolve(); };
+			}),
+		});
+	};
+	let mode: "slow" | "stall" = "slow";
+	globalThis.fetch = (async (_url: URL, init: { signal: AbortSignal }) => new Response(stream(init.signal, mode === "slow" ? 5 : 0), { status: 200 })) as unknown as typeof fetch;
+	const job = hub().download("EMM 302", "90", "s.pdf");
+	await flush(); await flush();
+	for (let i = 0; i < 6; i++) { t.mock.timers.tick(30_000); release?.(); await flush(); await flush(); }
+	const saved = await job; // 180 s in all, never 60 s without a byte
+	assert.equal(fs.statSync(saved.path).size, 5);
+
+	routes["/api/files/91/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/91/z.pdf", name: "z.pdf", left: 1 } };
+	mode = "stall";
+	const stalled = hub().download("EMM 302", "91", "z.pdf").then(() => "saved", (err: { code?: string }) => err.code);
+	await flush(); await flush();
+	t.mock.timers.tick(60_000);
+	await flush(); await flush();
+	t.mock.timers.tick(60_000); // the retry stalls too
+	assert.equal(await stalled, "offline");
+});
+
+it("download: a unit's text is fetched once for all its files; a failed fetch is retried after 10 minutes", async (t) => {
+	for (const i of [101, 102]) routes[`/api/files/${i}/download`] = { status: 200, body: { url: `https://cdn.discordapp.com/attachments/1/${i}/t.pdf`, name: "t.pdf", left: 1 } };
+	routes["/api/library"] = { status: 200, body: { files: [{ id: 101, pages: 1, text: "one" }, { id: 102, pages: 1, text: "two" }] } };
+	globalThis.fetch = (async () => new Response("X", { status: 200 })) as typeof fetch;
+	const h = hub();
+	const a = await h.download("EMM 302", "101", "t.pdf");
+	const b = await h.download("EMM 302", "102", "u.pdf");
+	assert.equal(apiCalls.filter((c) => c === "/api/library?unit=EMM%20302").length, 1);
+	assert.equal(JSON.parse(fs.readFileSync(`${a.path}.text.json`, "utf8")).text, "one");
+	assert.equal(JSON.parse(fs.readFileSync(`${b.path}.text.json`, "utf8")).text, "two");
+
+	// A failed fetch: not retried inside the cool-down, retried after it.
+	delete routes["/api/library"];
+	apiCalls = [];
+	t.mock.timers.enable({ apis: ["Date"] });
+	const h2 = hub();
+	routes["/api/files/103/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/103/v.pdf", name: "v.pdf", left: 1 } };
+	routes["/api/files/104/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/104/w.pdf", name: "w.pdf", left: 1 } };
+	routes["/api/files/105/download"] = { status: 200, body: { url: "https://cdn.discordapp.com/attachments/1/105/x.pdf", name: "x.pdf", left: 1 } };
+	await h2.download("EMM 400", "103", "v.pdf");
+	await h2.download("EMM 400", "104", "w.pdf");
+	assert.equal(apiCalls.filter((c) => c.startsWith("/api/library")).length, 1, "no second try inside the cool-down");
+	t.mock.timers.tick(10 * 60_000 + 1);
+	routes["/api/library"] = { status: 200, body: { files: [{ id: 105, pages: 1, text: "late" }] } };
+	const c = await h2.download("EMM 400", "105", "x.pdf");
+	assert.equal(apiCalls.filter((x) => x.startsWith("/api/library")).length, 2, "tried again after the cool-down");
+	assert.equal(JSON.parse(fs.readFileSync(`${c.path}.text.json`, "utf8")).text, "late");
 });

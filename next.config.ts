@@ -88,6 +88,14 @@ const nextConfig: NextConfig = {
 			"src/agent/image-processing/*.mjs",
 			"src/agent/image-processing/LICENSE",
 			"node_modules/@silvia-odwyer/photon-node/**/*",
+			// run_code runs student and tutor code in a no-rights child process (src/agent/code-run): the child, the engine
+			// files it loads by path (py-run.js, sql-run.js) and the MicroPython and sql.js packages are invisible to the tracer.
+			"src/agent/code-run/*.mjs",
+			"public/engines/py-run.js",
+			"lib/code/sql-run.js",
+			"node_modules/@micropython/micropython-webassembly-pyscript/**/*",
+			"node_modules/sql.js/dist/**/*",
+			"node_modules/sql.js/package.json",
 			// Wave E stage 2: resvg rasterizes visual-maker SVGs natively; same
 			// per-platform-binary story as the canvas above (one per build).
 			"node_modules/@resvg/resvg-js-*/**/*",

@@ -48,6 +48,13 @@ describe("standalone JavaScript tracing exclusions and native workaround policy"
 			"src/agent/image-processing/*.mjs",
 			"src/agent/image-processing/LICENSE",
 			"node_modules/@silvia-odwyer/photon-node/**/*",
+			// Crux run_code (2026-11-29): the sandboxed child and its engines.
+			"src/agent/code-run/*.mjs",
+			"public/engines/py-run.js",
+			"lib/code/sql-run.js",
+			"node_modules/@micropython/micropython-webassembly-pyscript/**/*",
+			"node_modules/sql.js/dist/**/*",
+			"node_modules/sql.js/package.json",
 			"node_modules/@resvg/resvg-js-*/**/*",
 			"node_modules/@earendil-works/pi-ai/dist/providers/data/**/*",
 			"node_modules/@earendil-works/pi-ai/dist/auth/oauth/{load,github-copilot,xai,device-code}.js",

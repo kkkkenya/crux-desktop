@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
 import { cruxRequest, type CruxBridgeReply } from "../crux-bridge.ts";
+import { replaceFbdBlocks } from "../../../lib/mechanics/html.ts";
 import { unitCode } from "./hub.ts";
 
 /**
@@ -17,7 +18,7 @@ type Request = <T>(op: "saveSolution", fields?: Record<string, unknown>) => Prom
 const input = Type.Object({
 	unit: Type.String({ description: "The unit code, e.g. \"EMM 302\"." }),
 	title: Type.String({ minLength: 3, maxLength: 120, description: "The file's title, e.g. \"EMM 302 CAT 1 2026-27 marking scheme\". Saving again with the same title replaces the page." }),
-	html: Type.String({ minLength: 200, description: "The whole page: one self-contained HTML document in the marking-scheme format, figures as inline SVG, equations for MathJax." }),
+	html: Type.String({ minLength: 200, description: "The whole page: one self-contained HTML document in the marking-scheme format, equations for MathJax. Figures: a fenced fbd block (Crux draws it and replaces it with inline SVG) or hand-drawn inline SVG for shapes the spec does not cover." }),
 });
 
 export function createSolutionTool(request: Request = cruxRequest): AgentTool<typeof input> {
@@ -33,7 +34,10 @@ export function createSolutionTool(request: Request = cruxRequest): AgentTool<ty
 		execute: serverExecute("solution_page", input, async ({ unit, title, html }) => {
 			const code = unitCode(unit);
 			if (!code) return `"${unit}" is not a unit code. Use a code like "EMM 302".`;
-			const reply = await request<{ path: string }>("saveSolution", { unit: code, title, html });
+			// ```fbd blocks become drawn, solved figures here, so a saved scheme shows the same figure as the chat.
+			const figures = replaceFbdBlocks(html);
+			if (figures.errors.length) return `solution_page failed, nothing was saved: ${figures.errors.join(" ")} Fix the fbd spec and call again.`;
+			const reply = await request<{ path: string }>("saveSolution", { unit: code, title, html: figures.html });
 			if (!reply.ok) return `solution_page failed: ${reply.error}`;
 			return `Saved and opened beside the lesson: ${reply.value.path}. The student can open it again from Files in the top bar. ` +
 				"Tell them it is there in one line; do not paste the page into the chat.";

@@ -119,3 +119,29 @@ export function healOverescapedCommands(text: string): string {
 export function repairMathForDisplay(text: string): string {
 	return healOverescapedCommands(restoreMathEscapes(recoverDocumentLayout(text)));
 }
+
+const TABLE_DELIM = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+/** GFM splits a table row at every "|", even inside $...$, so $|x|$ cuts its cell in two. Inside the math of a
+ * table row, write each bare "|" as \vert{} (same symbol). Rows are the delimiter row, the line before it and the
+ * lines after it up to a blank line; fenced code is left alone. Display-only, like repairMathForDisplay. */
+export function escapeTableMathPipes(markdown: string): string {
+	if (!markdown.includes("|") || !markdown.includes("$")) return markdown;
+	const lines = markdown.split("\n");
+	const row = new Array<boolean>(lines.length).fill(false);
+	let fence = "";
+	const fenced = lines.map((l) => {
+		const m = /^\s*(```|~~~)/.exec(l);
+		if (m) { fence = fence ? (m[1] === fence ? "" : fence) : m[1]!; return true; }
+		return fence !== "";
+	});
+	for (let i = 1; i < lines.length; i++) {
+		if (fenced[i] || !lines[i]!.includes("-") || !lines[i]!.includes("|") || !TABLE_DELIM.test(lines[i]!)) continue;
+		if (!lines[i - 1]!.includes("|") || fenced[i - 1]) continue;
+		row[i - 1] = row[i] = true;
+		for (let j = i + 1; j < lines.length && lines[j]!.trim() !== "" && !fenced[j]; j++) row[j] = true;
+	}
+	return lines.map((l, i) => row[i] && l.includes("$")
+		? l.replace(/(?<![\\$])\$(?!\$)([^$\n]+?)(?<!\\)\$(?!\$)/g, (whole, body: string) =>
+			body.includes("|") ? "$" + body.replace(/(?<!\\)\|/g, "\\vert{}") + "$" : whole)
+		: l).join("\n");
+}

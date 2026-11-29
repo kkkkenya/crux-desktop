@@ -10,24 +10,29 @@
  *
  * The tutor's page is never trusted to run code (its text can come from a PDF a
  * student added). Every <script> it wrote is removed; Crux puts in its own MathJax
- * setup and a Content-Security-Policy that allows only that setup (by hash) and the
- * MathJax 3.2.2 folder on cdnjs. No 'unsafe-inline' for scripts, so inline handlers
- * and javascript: links cannot run either. Both go straight after the doctype, where
+ * setup, a local copy of MathJax 3.2.2 (electron/vendor/mathjax, written into the page so a saved scheme works
+ * offline), and a Content-Security-Policy that allows only those two scripts (by hash).
+ * No 'unsafe-inline' for scripts, so inline handlers and javascript: links cannot run either. Both go straight after the doctype, where
  * the parser puts them in <head> and no comment or later tag can move them.
  */
 
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 
-const MATHJAX = "https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js";
-const MATHJAX_DIR = "https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/";
+// MathJax 3.2.2 tex-svg (Apache-2.0, electron/vendor/mathjax/LICENSE): equations drawn as SVG, no font files to load.
+// The one "<!--" in it is inside a regex; written as "<\!--" (same regex) so the HTML parser can never enter its
+// script-data-escaped state, where a later "<script" would stop </script> from ending the block.
+const MATHJAX = fs.readFileSync(path.join(__dirname, "vendor", "mathjax", "tex-svg.js"), "utf8").split("<!--").join("<" + String.fromCharCode(92) + "!--");
+const MATHJAX_HASH = crypto.createHash("sha256").update(MATHJAX, "utf8").digest("base64");
 // The MathJax setup, and the text the student selects, sent to Crux's viewer for "Add to notes" (crux-reader.tsx).
 const CONFIG = "window.MathJax = { tex: { inlineMath: [['\\\\(','\\\\)']], displayMath: [['\\\\[','\\\\]']] }, svg: { fontCache: 'global' } };" +
 	"(function () { var tell = function () { var s = String(window.getSelection() || '').trim().slice(0, 2000);" +
 	" if (window.parent !== window) window.parent.postMessage({ cruxSelection: s }, '*'); };" +
 	" document.addEventListener('mouseup', function () { setTimeout(tell, 0); }); document.addEventListener('keyup', tell); })();";
 const CONFIG_HASH = crypto.createHash("sha256").update(CONFIG, "utf8").digest("base64");
-const CSP = `default-src 'none'; script-src 'sha256-${CONFIG_HASH}' ${MATHJAX_DIR}; style-src 'unsafe-inline'; ` +
-	`img-src data:; font-src data:; connect-src ${MATHJAX_DIR}; base-uri 'none'; form-action 'none'`;
+const CSP = `default-src 'none'; script-src 'sha256-${CONFIG_HASH}' 'sha256-${MATHJAX_HASH}'; style-src 'unsafe-inline'; ` +
+	`img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'`;
 /** Marks a page Crux saved, so the reader knows it carries the policy. */
 const MARK = "<!-- crux-solution-page -->";
 const MAX_BYTES = 1_500_000;
@@ -51,7 +56,7 @@ function solutionProblems(html) {
 
 /**
  * The page as Crux saves it: the tutor's scripts and http-equiv/base tags removed,
- * then Crux's policy and MathJax right after the doctype.
+ * then Crux's policy and its local MathJax right after the doctype.
  */
 function withPolicy(html) {
 	const body = String(html)
@@ -60,7 +65,7 @@ function withPolicy(html) {
 		.replace(/<meta\b[^>]*http-equiv[^>]*>/gi, "")
 		.replace(/<base\b[^>]*>/gi, "");
 	return `<!DOCTYPE html>\n${MARK}\n<meta http-equiv="Content-Security-Policy" content="${CSP}">\n` +
-		`<script>${CONFIG}</script>\n<script src="${MATHJAX}" async></script>\n${body.replace(/^\s+/, "")}`;
+		`<script>${CONFIG}</script>\n<script>${MATHJAX}</script>\n${body.replace(/^\s+/, "")}`;
 }
 
 /** Whether a saved HTML file is one Crux wrote with the policy (safe for the reader window). */

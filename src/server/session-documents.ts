@@ -28,14 +28,17 @@ import { extraction } from "./chat-handler.ts";
 
 /** The existing source-identity rule (extraction.ts importNotes,
  *  source-organization.ts registerImport): "src_" + the file path/name
- *  hash — same-named files are the same source, by design. */
+ *  hash — same-named files are the same GRAPH source, by design;
+ *  the staged material file is keyed by the text as well (materialPathFor). */
 export function sourceIdForFile(filePath: string): string {
 	return `src_${createHash("sha256").update(filePath).digest("hex").slice(0, 12)}`;
 }
 
-/** The converted material's stable home: data/graph/materials/<id>.md. */
-export function materialPathFor(sourceId: string): string {
-	return path.join(PATHS.materials, `${sourceId}.md`);
+/** The converted material's home: data/graph/materials/<id>-<text hash>.md. The name alone is not enough: two
+ *  sessions can each be given a "CAT 1.pdf" with different contents, and the second must not overwrite the first's
+ *  staged text. The same contents share one file, which is harmless because the bytes are the same. */
+export function materialPathFor(sourceId: string, text: string): string {
+	return path.join(PATHS.materials, `${sourceId}-${createHash("sha256").update(text).digest("hex").slice(0, 10)}.md`);
 }
 
 /** A staged document: the record's reference plus the converted text (the
@@ -65,7 +68,7 @@ export async function stageSessionDocuments(files: readonly File[]): Promise<{ o
 		const notes = await readNotesFile(file);
 		if (notes.kind === "refused") return { ok: false, error: `${file.name}: ${notes.error}` };
 		seen.add(file.name);
-		staged.push({ sourceId: sourceIdForFile(file.name), name: file.name, path: materialPathFor(sourceIdForFile(file.name)), text: notes.text });
+		staged.push({ sourceId: sourceIdForFile(file.name), name: file.name, path: materialPathFor(sourceIdForFile(file.name), notes.text), text: notes.text });
 	}
 	fs.mkdirSync(PATHS.materials, { recursive: true });
 	for (const doc of staged) fs.writeFileSync(doc.path, doc.text, "utf-8");

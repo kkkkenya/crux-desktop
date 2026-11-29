@@ -96,7 +96,8 @@ test("shape parsers retain source text and identities; recovery is presentation 
 	assert.deepEqual(parseAskInput(ask), ask);
 	assert.deepEqual(parseExplainInput(explain), explain);
 	assert.deepEqual(tex(render(doubled)), [String.raw`\nabla f`]);
-	assert.deepEqual(tex(render(doubled, false)), [String.raw`\\nabla f`]);
+	// prose math is healed too now (unit `code`: doubled backslashes in prose, not only in tool content)
+	assert.deepEqual(tex(render(doubled, false)), [String.raw`\nabla f`]);
 	assert.deepEqual({ quiz, ask, explain }, before);
 });
 

@@ -58,9 +58,9 @@ it("hub_download: returns the local path and the downloads left; refuses bad ids
 	const tools = createHubTools((async (op: string, fields: Record<string, unknown>) => { seen.push({ op, ...fields }); return reply; }) as any);
 	const out = text(await run(tools.hub_download, { unit: "EMM 312", id: "11", name: "notes.pdf" }));
 	assert.match(out, /^Saved: C:\\Docs\\Crux\\Hub\\EMM 312\\notes \[11\]\.pdf\. 4 downloads left today\. Read it with pdf/);
-	assert.deepEqual(seen[0], { op: "download", unit: "EMM 312", fileId: "11", name: "notes.pdf" });
+	assert.deepEqual(seen.find((c: any) => c.op === "download"), { op: "download", unit: "EMM 312", fileId: "11", name: "notes.pdf" });
 	assert.match(text(await run(tools.hub_download, { unit: "EMM 312", id: "../x", name: "x" })), /not a hub file id/);
-	assert.equal(seen.length, 1, "a bad id never reaches Crux");
+	assert.equal(seen.filter((c: any) => c.op === "download").length, 1, "a bad id never reaches the download");
 	reply = { ok: false, code: "download-limit", error: "Today's downloads are used up on your plan." };
 	assert.match(text(await run(tools.hub_download, { unit: "EMM 312", id: "12", name: "cat.pdf" })), /hub_download failed: Today's downloads are used up/);
 });

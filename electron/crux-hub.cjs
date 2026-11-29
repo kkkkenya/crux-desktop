@@ -25,6 +25,12 @@ const PARTITION = "persist:crux-account";
 const SIGN_IN_HOSTS = new Set([new URL(ORIGIN).host, "discord.com", "www.engineeringhub.site"]);
 const FILE_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
+// A file download gives up after a minute and is tried once more; at most three run at a time.
+const DOWNLOAD_TIMEOUT_MS = 60_000; // with no bytes arriving: a slow but moving download is fine
+const TEXT_RETRY_MS = 10 * 60_000;
+const DOWNLOAD_SLOTS = 3;
+// Beside each saved PDF: the text Crux already read from it (scans go through OCR on the server).
+const SERVER_TEXT_SUFFIX = ".text.json";
 // A student who signed in recently can keep studying without a connection for this long.
 const OFFLINE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 const OPS = new Set([
@@ -250,7 +256,8 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 
 	async function files(unit) {
 		if (typeof unit !== "string" || !unit.trim() || unit.length > 40) throw new CruxError("bad-request", "Pick a unit first.");
-		const library = await api(`/api/library?unit=${encodeURIComponent(unit.trim())}`);
+		// lite=1: names and page counts only. A file's text is asked for once, when the file is saved (stageServerText).
+		const library = await api(`/api/library?unit=${encodeURIComponent(unit.trim())}&lite=1`);
 		const rows = Array.isArray(library?.files) ? library.files : [];
 		return {
 			note: typeof library?.note === "string" ? library.note : null,
@@ -275,43 +282,112 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 			throw new CruxError("bad-request", "That file can't be downloaded.");
 		}
 		const target = localPathFor(unit.trim(), name, id);
-		if (fs.existsSync(target)) return { path: target, left: null, cached: true };
+		if (fs.existsSync(target)) {
+			// Saved before the text was staged (an older app, or Crux had not read it yet): ask once more, quietly.
+			if (!fs.existsSync(target + SERVER_TEXT_SUFFIX)) {
+				await stageServerText(unit.trim(), id, target);
+			}
+			return { path: target, left: null, cached: true };
+		}
 		// A second request for a file that is already downloading waits for the first,
 		// so a double click can never spend two of the day's downloads.
 		if (inFlight.has(target)) return inFlight.get(target);
-		const job = fetchToDisk(target, id).finally(() => inFlight.delete(target));
+		const job = slot(() => fetchToDisk(target, id, unit.trim())).finally(() => inFlight.delete(target));
 		inFlight.set(target, job);
 		return job;
 	}
 
-	async function fetchToDisk(target, id) {
+	// The unit's text, fetched once per unit per session; a failed fetch is tried again after a cool-down.
+	const unitText = new Map();
+	const failedAt = new Map();
+	// At most DOWNLOAD_SLOTS downloads at once; the rest wait their turn.
+	let running = 0;
+	const waiting = [];
+	function slot(run) {
+		return new Promise((resolve, reject) => {
+			const start = () => {
+				running++;
+				Promise.resolve().then(run).then(resolve, reject).finally(() => {
+					running--;
+					waiting.shift()?.();
+				});
+			};
+			if (running < DOWNLOAD_SLOTS) start(); else waiting.push(start);
+		});
+	}
+
+	/** The file's text as Crux read it, written next to the PDF. Best effort: a missing or empty reading stages nothing. */
+	async function stageServerText(unit, id, target) {
+		try {
+			let rows = unitText.get(unit);
+			if (!rows) {
+				if (Date.now() - (failedAt.get(unit) ?? -Infinity) < TEXT_RETRY_MS) return false;
+				try {
+					const library = await api(`/api/library?unit=${encodeURIComponent(unit)}`);
+					rows = new Map((Array.isArray(library?.files) ? library.files : []).filter((f) => f).map((f) => [String(f.id), f]));
+					unitText.set(unit, rows);
+				} catch { failedAt.set(unit, Date.now()); return false; }
+			}
+			const row = rows.get(String(id));
+			if (!row || typeof row.text !== "string" || !row.text.trim()) return false;
+			const pages = Number.isFinite(row.pages) ? row.pages : 0;
+			fs.writeFileSync(target + SERVER_TEXT_SUFFIX, JSON.stringify({ source: "crux", pages, text: row.text }));
+			return true;
+		} catch { return false; }
+	}
+
+	/** One try at the file. The timer is a stall timer: it restarts on every chunk, so only a stream that sends nothing for DOWNLOAD_TIMEOUT_MS aborts. */
+	async function pull(url) {
+		const controller = new AbortController();
+		let timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
+		const touch = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS); };
+		try {
+			let response;
+			try { response = await fetch(url, { redirect: "error", signal: controller.signal }); } catch { throw new CruxError("offline", controller.signal.aborted ? "The download took too long." : "The download failed. Check your internet connection and try again."); }
+			if (!response.ok) throw new CruxError("failed", `The file could not be downloaded (${response.status}).`, { status: response.status });
+			if (Number(response.headers.get("content-length")) > MAX_FILE_BYTES) throw new CruxError("failed", "That file is too large to download here.");
+			// Read in pieces with a running total, so the size cap holds even without a Content-Length.
+			const chunks = [];
+			let total = 0;
+			const reader = response.body?.getReader();
+			if (!reader) throw new CruxError("failed", "The file could not be downloaded.");
+			for (;;) {
+				let step;
+				try { step = await reader.read(); } catch { throw new CruxError("offline", controller.signal.aborted ? "The download took too long." : "The download failed. Check your internet connection and try again."); }
+				if (step.done) break;
+				touch();
+				total += step.value.byteLength;
+				if (total > MAX_FILE_BYTES) {
+					void reader.cancel().catch(() => {});
+					throw new CruxError("failed", "That file is too large to download here.");
+				}
+				chunks.push(step.value);
+			}
+			return Buffer.concat(chunks);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	async function fetchToDisk(target, id, unit) {
 		const link = await api(`/api/files/${id}/download`);
 		let url;
 		try { url = new URL(link.url); } catch { throw new CruxError("failed", "Crux sent a link that can't be opened."); }
 		if (url.protocol !== "https:" || !FILE_HOSTS.has(url.host)) throw new CruxError("failed", "Crux sent a link that can't be opened.");
-		let response;
-		try { response = await fetch(url, { redirect: "error" }); } catch { throw new CruxError("offline", "The download failed. Check your internet connection and try again."); }
-		if (!response.ok) throw new CruxError("failed", `The file could not be downloaded (${response.status}).`);
-		if (Number(response.headers.get("content-length")) > MAX_FILE_BYTES) throw new CruxError("failed", "That file is too large to download here.");
-		// Read in pieces with a running total, so the size cap holds even without a Content-Length.
-		const chunks = [];
-		let total = 0;
-		const reader = response.body?.getReader();
-		if (!reader) throw new CruxError("failed", "The file could not be downloaded.");
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			total += value.byteLength;
-			if (total > MAX_FILE_BYTES) {
-				void reader.cancel().catch(() => {});
-				throw new CruxError("failed", "That file is too large to download here.");
+		// Tried twice, with the same link (a new link would count as another download): a slow or dropped connection
+		// and a server error are worth a retry; a refusal or a too-large file is not.
+		let bytes;
+		for (let attempt = 1; ; attempt++) {
+			try { bytes = await pull(url); break; } catch (err) {
+				const again = err instanceof CruxError && (err.code === "offline" || (err.extra?.status ?? 0) >= 500);
+				if (!again || attempt >= 2) throw err;
 			}
-			chunks.push(value);
 		}
 		fs.mkdirSync(path.dirname(target), { recursive: true });
 		const partial = `${target}.part`;
-		fs.writeFileSync(partial, Buffer.concat(chunks));
+		fs.writeFileSync(partial, bytes);
 		fs.renameSync(partial, target);
+		await stageServerText(unit, id, target);
 		return { path: target, left: typeof link.left === "number" ? link.left : null, cached: false };
 	}
 

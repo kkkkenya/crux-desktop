@@ -39,9 +39,12 @@ import {
 import type { ExtraProps } from "streamdown";
 import { MERMAID_FONT_SIZE, renderMermaid } from "@/components/mermaid-render";
 import { MermaidError } from "@/components/mermaid-error";
+import { FbdBlock } from "@/components/fbd-block";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { chartSize, useSessionMermaid } from "@/components/session-overlay";
 import { Hint } from "@/components/ui/hint";
+import { CodeRunBlock, runnableLang } from "@/components/code-run-block";
+import { casesFromMeta } from "@/lib/code/cases";
 
 // ─── The one affordance: the hover-reveal corner copy ────────────────────────
 
@@ -251,11 +254,12 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 	const source = codeSource(children);
 
 	if (language === "mermaid") return <MermaidInline chart={source} />;
+	if (language === "fbd") return <FbdBlock spec={source} />;
 
 	const startMatch = /startLine=(\d+)/.exec(meta);
 	const startLine = startMatch ? Number.parseInt(startMatch[1]!, 10) : undefined;
 	const lineNumbers = !/\bnoLineNumbers\b/.test(meta);
-	return (
+	const block = (
 		<div className="group/md relative" data-testid="md-code">
 			<CopyCorner className="absolute top-1.5 right-2 z-10" getText={() => source} label="Copy code" />
 			<CodeBlock
@@ -268,6 +272,8 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 			/>
 		</div>
 	);
+	// python / js / sql blocks get Run, Open in Code and (after a ```cases block) Run tests: components/code-run-block.tsx
+	return !incomplete && runnableLang(language) ? <CodeRunBlock code={source} language={language} cases={casesFromMeta(meta)}>{block}</CodeRunBlock> : block;
 }
 
 // ─── Key-idea callouts (the Streamdown `blockquote` override) ────────────────

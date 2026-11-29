@@ -2517,7 +2517,7 @@ function DockOverlay({
 								<PracticeDock
 									key={practice.toolCallId}
 									problemCallId={practice.toolCallId}
-									input={practice.input as { statement: string; reference?: string }}
+									input={practice.input as { statement: string; reference?: string; hiddenCases?: string }}
 									expanded={expanded}
 									onExpand={() => {
 										setExpanded(true);

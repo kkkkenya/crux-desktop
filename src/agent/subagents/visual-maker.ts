@@ -117,6 +117,8 @@ SVG requirements:
 FREE BODY DIAGRAMS (statics, dynamics, mechanics of materials). A student copies these into their working,
 so each one must be exactly what a careful lecturer would draw on the board:
 - Isolate the body: draw only that body (a beam, a member, a plate, a cut section) in black outline. Nothing else of the structure.
+- Self-weight: draw the body's own weight mg (or w for a beam) at its centre of mass, pointing down, unless the brief says it is weightless or to neglect it. A missing weight is the commonest lost mark.
+- Friction: draw it parallel to the contact surface, opposing the sliding or the way the body would slide if it were free (up the slope when the body would slide down it, down the slope when a push would send it up), and label it F or f with its value. Draw the normal reaction perpendicular to the surface, away from it.
 - Every force is a single-headed arrow that STARTS on its point of application, points its true direction, and carries its symbol and value ("P = 10 kN"). Unknown reactions are drawn in their assumed positive direction and labelled with the unknown symbol (A_x, A_y, M_A).
 - Supports are replaced by their reactions, never drawn as support symbols: pin = two components (horizontal and vertical); roller, smooth surface or link = one force normal to the surface (or along the link); fixed = two force components plus a moment (a curved arrow).
 - Distributed loads: short arrows along the span labelled with the intensity (w = 2 kN/m), plus ONE resultant arrow at its centroid labelled with its value. Uniform: W = wL at mid-span. Triangular (peak at one end): W = half the area, acting one third of the length from the peak end.

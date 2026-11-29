@@ -1,0 +1,189 @@
+/**
+ * Mechanics figures: parse a ```fbd JSON spec, solve the statics, draw the SVG.
+ * Pure functions; the chat block (components/fbd-block.tsx) and the solution
+ * page (src/agent/tools/solution.ts) both call runFbd.
+ */
+
+import { applyBeam, beamControls, drawBeam, parseBeam, solveBeam } from "./beam.ts";
+import type { BeamSpec } from "./beam.ts";
+import { applyIncline, drawIncline, inclineControls, parseIncline, solveIncline } from "./incline.ts";
+import type { InclineSpec } from "./incline.ts";
+import { applyJoint, drawJoint, jointControls, parseJoint, solveJoint } from "./joint.ts";
+import type { JointSpec } from "./joint.ts";
+import { applyPulley, drawPulley, parsePulley, pulleyControls, solvePulley } from "./pulley.ts";
+import type { PulleySpec } from "./pulley.ts";
+import { applyShaft, drawShaft, parseShaft, shaftControls, solveShaft } from "./shaft.ts";
+import type { ShaftSpec } from "./shaft.ts";
+import { LIGHT_THEME, SpecError } from "./types.ts";
+import type { Control, Figure, Kind, Mismatch, Solution, Theme } from "./types.ts";
+import { hash, isObj } from "./util.ts";
+
+export type { Control, Figure, Kind, Mismatch, Solution, Theme } from "./types.ts";
+export { LIGHT_THEME, SpecError } from "./types.ts";
+
+export type Spec = InclineSpec | BeamSpec | PulleySpec | ShaftSpec | JointSpec;
+
+export interface Parsed {
+	spec: Spec;
+	/** Numbers the answer's text states, to compare against the solver. */
+	claimed: Record<string, number>;
+}
+
+export const KINDS: readonly Kind[] = ["incline", "beam", "pulley", "shaft", "joint"];
+
+export type ParseResult = { ok: true; parsed: Parsed } | { ok: false; error: string };
+
+export function parseFbd(text: string): ParseResult {
+	const src = text.trim();
+	if (!src) return { ok: false, error: "The figure spec is empty." };
+	let raw: unknown;
+	try {
+		raw = JSON.parse(src);
+	} catch (e) {
+		return { ok: false, error: `The spec is not valid JSON (${e instanceof Error ? e.message : String(e)}).` };
+	}
+	if (!isObj(raw)) return { ok: false, error: "The spec must be a JSON object." };
+	const kind = raw.kind;
+	if (typeof kind !== "string" || !(KINDS as readonly string[]).includes(kind)) {
+		return { ok: false, error: `"kind" must be one of ${KINDS.join(", ")}.` };
+	}
+	try {
+		const spec = parseKind(kind as Kind, raw);
+		const claimed: Record<string, number> = {};
+		if (raw.claimed !== undefined && raw.claimed !== null) {
+			if (!isObj(raw.claimed)) throw new SpecError(`"claimed" must be an object of numbers, like {"N":42.5}.`);
+			for (const [k, v] of Object.entries(raw.claimed)) {
+				const n = typeof v === "string" ? Number(v) : v;
+				if (typeof n !== "number" || !Number.isFinite(n)) throw new SpecError(`"claimed.${k}" must be a number.`);
+				claimed[k] = n;
+			}
+		}
+		return { ok: true, parsed: { spec, claimed } };
+	} catch (e) {
+		if (e instanceof SpecError) return { ok: false, error: `${kind}: ${e.message}` };
+		return { ok: false, error: `${kind}: ${e instanceof Error ? e.message : String(e)}` };
+	}
+}
+
+function parseKind(kind: Kind, raw: Record<string, unknown>): Spec {
+	switch (kind) {
+		case "incline":
+			return parseIncline(raw);
+		case "beam":
+			return parseBeam(raw);
+		case "pulley":
+			return parsePulley(raw);
+		case "shaft":
+			return parseShaft(raw);
+		case "joint":
+			return parseJoint(raw);
+	}
+}
+
+export function solve(spec: Spec): Solution {
+	switch (spec.kind) {
+		case "incline":
+			return solveIncline(spec);
+		case "beam":
+			return solveBeam(spec);
+		case "pulley":
+			return solvePulley(spec);
+		case "shaft":
+			return solveShaft(spec);
+		case "joint":
+			return solveJoint(spec);
+	}
+}
+
+export function draw(spec: Spec, solution: Solution, theme: Theme = LIGHT_THEME, idPrefix = "f"): Figure {
+	switch (spec.kind) {
+		case "incline":
+			return drawIncline(spec, solution, theme, idPrefix);
+		case "beam":
+			return drawBeam(spec, solution, theme, idPrefix);
+		case "pulley":
+			return drawPulley(spec, solution, theme, idPrefix);
+		case "shaft":
+			return drawShaft(spec, solution, theme, idPrefix);
+		case "joint":
+			return drawJoint(spec, solution, theme, idPrefix);
+	}
+}
+
+export function controlsFor(spec: Spec): Control[] {
+	switch (spec.kind) {
+		case "incline":
+			return inclineControls(spec);
+		case "beam":
+			return beamControls(spec);
+		case "pulley":
+			return pulleyControls(spec);
+		case "shaft":
+			return shaftControls(spec);
+		case "joint":
+			return jointControls(spec);
+	}
+}
+
+/** Apply slider values (by control key) to the original spec. */
+export function applyControls(spec: Spec, values: Record<string, number>): Spec {
+	let out: Spec = spec;
+	for (const [key, v] of Object.entries(values)) {
+		switch (out.kind) {
+			case "incline":
+				out = applyIncline(out, key, v);
+				break;
+			case "beam":
+				out = applyBeam(out, key, v);
+				break;
+			case "pulley":
+				out = applyPulley(out, key, v);
+				break;
+			case "shaft":
+				out = applyShaft(out, key, v);
+				break;
+			case "joint":
+				out = applyJoint(out, key, v);
+				break;
+		}
+	}
+	return out;
+}
+
+/** Claimed numbers the solver disagrees with (0.6% tolerance: 3 significant figures round). */
+export function compareClaimed(claimed: Record<string, number>, solution: Solution): Mismatch[] {
+	const out: Mismatch[] = [];
+	for (const [key, c] of Object.entries(claimed)) {
+		const v = solution.values[key];
+		if (v === undefined) continue;
+		const ok = Math.abs(c) === Math.abs(v) || Math.abs(Math.abs(c) - Math.abs(v)) <= Math.max(0.006 * Math.abs(v), 1e-9);
+		if (!ok) out.push({ key, claimed: c, solved: v });
+	}
+	return out;
+}
+
+export interface Analysis {
+	spec: Spec;
+	solution: Solution;
+	figure: Figure;
+	mismatches: Mismatch[];
+}
+
+export function analyze(parsed: Parsed, theme: Theme = LIGHT_THEME, idPrefix = "f", compare = true): Analysis {
+	const solution = solve(parsed.spec);
+	const figure = draw(parsed.spec, solution, theme, idPrefix);
+	return { spec: parsed.spec, solution, figure, mismatches: compare ? compareClaimed(parsed.claimed, solution) : [] };
+}
+
+export type FbdResult = ({ ok: true } & Analysis) | { ok: false; error: string };
+
+/** Spec text in, SVG and solved values out; a bad spec comes back as a short error, never a throw. */
+export function runFbd(text: string, theme: Theme = LIGHT_THEME): FbdResult {
+	const r = parseFbd(text);
+	if (!r.ok) return r;
+	try {
+		return { ok: true, ...analyze(r.parsed, theme, `fbd${hash(text)}`) };
+	} catch (e) {
+		return { ok: false, error: `${r.parsed.spec.kind}: ${e instanceof Error ? e.message : String(e)}` };
+	}
+}

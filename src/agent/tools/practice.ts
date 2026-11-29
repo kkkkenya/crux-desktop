@@ -18,6 +18,8 @@ import { Type, type Static } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { resolveTargetId } from "../../core/chains.ts";
 import { readTool } from "./read.ts";
+import { runCodeTool } from "./run-code.ts";
+import { parseCases } from "../../../lib/code/cases.ts";
 import { lsTool } from "./ls.ts";
 import { findTool } from "./find.ts";
 import { grepTool } from "./grep.ts";
@@ -102,6 +104,13 @@ export const problemInputObject = Type.Object({
 	modelSolution: Type.String({
 		description: "REQUIRED — the full solution, moves in order, committed BEFORE the learner sees the problem. This IS the reveal — conclude shows it verbatim; never re-author it.",
 	}),
+	hiddenCases: Type.Optional(
+		Type.String({
+			description:
+				"OPTIONAL — for a coding problem: hidden test cases the Code panel runs when the learner presses Submit " +
+				"(`input:` lines, `expected:` lines, cases separated by `---`). The learner sees only pass/fail counts.",
+		}),
+	),
 	reference: Type.Optional(
 		Type.String({
 			description:
@@ -174,6 +183,10 @@ export function problemTool(
 						`target ${JSON.stringify(unknown)} is not a known proposition — targets must be proposition ids from the session context; if the material is not in the map, omit target entirely`,
 					]);
 				}
+			}
+			if (input.hiddenCases !== undefined) {
+				const parsed = parseCases(input.hiddenCases);
+				if (parsed.error) return invalidInputResult("problem", [`hiddenCases: ${parsed.error}`]);
 			}
 			gate.problemActive = true;
 			// The retention capture's target source: the ACTIVE pose rides
@@ -282,6 +295,7 @@ export function practiceTools(ctx: PracticeToolContext): Record<string, AgentToo
 		ls: lsTool,
 		find: findTool,
 		grep: grepTool,
+		run_code: runCodeTool,
 		...(jobs?.research ? { research: jobs.research } : {}),
 		...(jobs ? { pdf: jobs.pdf! } : {}),
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),

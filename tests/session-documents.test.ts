@@ -72,7 +72,7 @@ it("multipart create with an MD fixture: record linkage, staged material, pipeli
 		assert.deepEqual(record.sourceDocuments, [{
 			sourceId: sourceId("paper.md"),
 			name: "paper.md",
-			path: materialPathFor(sourceId("paper.md")),
+			path: materialPathFor(sourceId("paper.md"), "# Entailment\n\nA entails B."),
 		}]);
 		assert.equal(record.kind, undefined, "documents ride a teaching session");
 		// The staged converted material, under the data dir, keyed by identity.
@@ -166,4 +166,20 @@ it("validation refusals create no session", async () => {
 	assert.equal(corrupt.status, 400);
 
 	assert.equal(chatStore.listChats().length, before, "no session was created by any refusal");
+});
+
+it("two sessions each given CAT 1.pdf with different bytes get different staged files", async () => {
+	const original = extraction.importNotes;
+	extraction.importNotes = async () => ({ nodes: 0, chains: 0 });
+	try {
+		const make = (words: string) => new File([tinyPdf([{ runs: [{ text: words, x: 72, y: 700, size: 12 }] }]) as BlobPart], "CAT 1.pdf");
+		const a = chatStore.getChat(await createdId(await POST(multipartCreate("First chat", [make("Torsion of shafts")]))))!;
+		const b = chatStore.getChat(await createdId(await POST(multipartCreate("Second chat", [make("Bending of beams")]))))!;
+		const pa = a.sourceDocuments![0]!.path, pb = b.sourceDocuments![0]!.path;
+		assert.notEqual(pa, pb);
+		assert.ok(fs.readFileSync(pa, "utf-8").includes("Torsion of shafts"), "the first chat's text survives the second");
+		assert.ok(fs.readFileSync(pb, "utf-8").includes("Bending of beams"));
+	} finally {
+		extraction.importNotes = original;
+	}
 });

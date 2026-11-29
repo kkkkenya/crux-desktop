@@ -99,6 +99,8 @@ export function createReadTool(model?: ReadModel): AgentTool<typeof readInput> {
 		parameters: readInput,
 		execute: serverExecute("read", readInput, async ({ path: rawPath, offset, limit }, { signal }): Promise<string | ImageFileResult> => {
 			const absolute = resolveSourcePath(rawPath);
+			// A PDF is not text: reading its bytes pastes binary into the lesson. Point at the tool that reads it.
+			if (/\.pdf$/i.test(absolute)) return "This is a PDF, so read cannot show it. Read it with the pdf tool (pass this path and a question).";
 			const mime = await detectSupportedImageMimeTypeFromFile(absolute);
 			const buffer = await fs.readFile(absolute, { signal });
 			if (mime) {

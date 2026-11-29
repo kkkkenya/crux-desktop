@@ -9,6 +9,8 @@ import { joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { PathInput } from "@/components/path-input";
 import { cn } from "@/lib/utils";
+import { parseCases } from "@/lib/code/cases";
+import { setHiddenCases } from "@/lib/code/code-bus";
 
 /**
  * The practice dock (practice sessions, owner design 2026-10-04): an
@@ -36,7 +38,7 @@ export interface PracticeDockProps {
 	/** The pose's arguments — only the statement and the reference sheet
 	 *  are the learner's (the mode badge would edge toward announcing the
 	 *  target; dropped). A reference string opens the fullscreen worksheet. */
-	input: { statement: string; reference?: string };
+	input: { statement: string; reference?: string; hiddenCases?: string };
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
 	onExpand: () => void;
@@ -53,6 +55,13 @@ export interface PracticeDockProps {
 
 export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmit, onEscape, compactionRunning = false }: PracticeDockProps) {
 	const [thinking, setThinking] = useState("");
+	// A coding problem's hidden cases wait for Submit in the Code panel (the learner never sees them).
+	const hiddenSource = input.hiddenCases;
+	useEffect(() => {
+		if (!hiddenSource) return;
+		setHiddenCases(parseCases(hiddenSource).cases);
+		return () => setHiddenCases([]);
+	}, [hiddenSource, problemCallId]);
 	// A pose carrying a reference sheet IS a worksheet: it opens fullscreen
 	// at once (the issue's word), and the Close button drops back here.
 	const hasRef = typeof input.reference === "string" && input.reference.trim() !== "";

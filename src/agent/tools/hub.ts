@@ -8,7 +8,7 @@ import { cruxRequest, type CruxBridgeReply } from "../crux-bridge.ts";
  * the files the Hub bot posts for each unit, found and opened by the tutor
  * itself. hub_files lists; hub_download saves one file to Documents/Crux/Hub
  * (once: a saved file is reused and costs no daily download) and returns its
- * local path, which the tutor then reads with read or pdf like any learner file.
+ * local path, which the tutor then reads with pdf (PDFs) or read (other files).
  */
 
 type Unit = { code: string; title: string };
@@ -37,8 +37,52 @@ export function formatFiles(unit: string, files: readonly HubFile[], note: strin
 		`Hub files for ${unit} (id in brackets; files marked "saved" can be read at that path now):`,
 		...(notes.length ? ["Notes and books:", ...notes.map(line)] : []),
 		...(papers.length ? ["Past papers:", ...papers.map(line)] : []),
-		"To open one, call hub_download with the unit, the id and the exact name, then read the path it returns.",
+		"To open one, call hub_download with the unit and the id (the name is optional), then read the path it returns: PDFs with the pdf tool, other files with read.",
 	].join("\n");
+}
+
+const squash = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\.[a-z0-9]{2,4}$/, "").replace(/[^a-z0-9]+/g, "");
+
+function distance(a: string, b: string): number {
+	let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+	for (let i = 1; i <= a.length; i++) {
+		const cur = [i];
+		for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+		prev = cur;
+	}
+	return prev[b.length]!;
+}
+
+/** Whether any character that differs between the two names (by alignment) is a digit. */
+function differsByDigit(a: string, b: string): boolean {
+	let i = 0, j = 0;
+	while (i < a.length && a[i] === b[j] && j < b.length) { i++; j++; }
+	let ea = a.length, eb = b.length;
+	while (ea > i && eb > j && a[ea - 1] === b[eb - 1]) { ea--; eb--; }
+	return /\d/.test(a.slice(i, ea) + b.slice(j, eb));
+}
+
+/**
+ * Which hub file the model means. The id is the identity: when it is in the unit's list, that file wins and its real
+ * name is used (a typo in a name must never save a second copy). Only without a usable id is the name used: an exact
+ * match once case, punctuation and the extension are ignored, else the one clearly nearest name (a few letters off).
+ */
+export function resolveHubFile(files: readonly HubFile[], id: string | undefined, name: string | undefined): { file: HubFile } | { error: string } {
+	const wanted = id?.trim() ?? "";
+	if (/^\d+$/.test(wanted)) {
+		const byId = files.find((f) => f.id === wanted);
+		if (byId) return { file: byId };
+	}
+	const typed = squash(name ?? "");
+	if (!typed) return { error: wanted ? `"${wanted}" is not a hub file id. Use the id in brackets from hub_files.` : "Give the file's id from hub_files." };
+	const scored = files.map((f) => ({ f, d: distance(typed, squash(f.name)) })).sort((a, b) => a.d - b.d);
+	const best = scored[0];
+	if (best && best.d === 0 && scored[1]?.d !== 0) return { file: best.f };
+	// A near match whose differing characters include a digit is a different file (cat 1 vs cat 2), not a typo.
+	const near = best && best.d <= Math.max(2, Math.floor(typed.length * 0.1)) && (scored[1] === undefined || scored[1].d > best.d) && !differsByDigit(typed, squash(best.f.name));
+	if (near) return { file: best!.f };
+	const hint = scored.slice(0, 3).map((x) => `[${x.f.id}] ${x.f.name}`).join("; ");
+	return { error: `No hub file matches ${wanted ? `id "${wanted}" or ` : ""}the name "${name ?? ""}".${hint ? ` Closest: ${hint}.` : ""} Use the id in brackets from hub_files.` };
 }
 
 const filesInput = Type.Object({
@@ -47,8 +91,8 @@ const filesInput = Type.Object({
 });
 const downloadInput = Type.Object({
 	unit: Type.String({ description: "The unit code, e.g. \"EMM 312\"." }),
-	id: Type.String({ description: "The file's id from hub_files." }),
-	name: Type.String({ description: "The file's exact name from hub_files." }),
+	id: Type.Optional(Type.String({ description: "The file's id from hub_files (the number in brackets). The id decides which file; the name only helps when the id is missing." })),
+	name: Type.Optional(Type.String({ description: "The file's name from hub_files." })),
 });
 
 export function createHubTools(request: Request = cruxRequest): Record<string, AgentTool<any>> {
@@ -95,11 +139,22 @@ export function createHubTools(request: Request = cruxRequest): Record<string, A
 			execute: serverExecute("hub_download", downloadInput, async ({ unit, id, name }) => {
 				const code = unitCode(unit);
 				if (!code || !UNIT_CODE.test(code)) return `"${unit}" is not a unit code.`;
-				if (!/^\d+$/.test(id.trim())) return `"${id}" is not a hub file id. Use the id in brackets from hub_files.`;
-				const reply = await request<{ path: string; left: number | null; cached: boolean }>("download", { unit: code, fileId: id.trim(), name });
+				const listed = await request<{ note: string | null; files: HubFile[] }>("files", { unit: code });
+				let fileId = id?.trim() ?? "";
+				let fileName = name ?? "";
+				if (listed.ok && Array.isArray(listed.value?.files)) {
+					const found = resolveHubFile(listed.value.files, id, name);
+					if ("error" in found) return found.error;
+					fileId = found.file.id;
+					fileName = found.file.name;
+				} else if (!/^\d+$/.test(fileId)) {
+					return fileId ? `"${fileId}" is not a hub file id. Use the id in brackets from hub_files.` : "Give the file's id from hub_files.";
+				}
+				if (!fileName) return "Give the file's name along with its id.";
+				const reply = await request<{ path: string; left: number | null; cached: boolean }>("download", { unit: code, fileId, name: fileName });
 				if (!reply.ok) return `hub_download failed: ${reply.error}`;
 				const left = typeof reply.value.left === "number" ? ` ${reply.value.left} downloads left today.` : "";
-				return `${reply.value.cached ? "Already saved" : "Saved"}: ${reply.value.path}.${left} Read it with ${/\.pdf$/i.test(reply.value.path) ? "pdf (or read)" : "read"}.`;
+				return `${reply.value.cached ? "Already saved" : "Saved"}: ${reply.value.path}.${left} Read it with ${/\.pdf$/i.test(reply.value.path) ? "pdf (read does not open PDFs)" : "read"}.`;
 			}),
 		},
 	};

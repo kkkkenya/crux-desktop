@@ -9,7 +9,7 @@ import { providerEventObserver, type ProviderEventObserver } from "../provider-e
 import { backgroundCaptureStream, createBackgroundCapture, type BackgroundCapture } from "../background-capture.ts";
 import type { PdfResult, PdfToolInput } from "../../core/contracts.ts";
 import { getHeadless, type HeadlessApi } from "./headless.ts";
-import { parsePageSpec, pdfExtract, pdfInfo, pdfPageCount, pdfProbe, pdfSearch, type PdfInfo, type PdfSearchHit } from "./pdf-ops.ts";
+import { pageRanges, parsePageSpec, pdfExtract, pdfInfo, pdfPageCount, pdfProbe, pdfSearch, readServerText, type PdfInfo, type PdfSearchHit } from "./pdf-ops.ts";
 import {
 	isScannedPdf,
 	pdfRoute,
@@ -155,6 +155,11 @@ async function pdfInfoText(pdfPath: string): Promise<string> {
 				`p${p.page}: len=${p.text_length} img=${p.image_count} math=${p.math_density.toFixed(2)}`,
 		),
 	];
+	// Silence about empty pages reads as blank paper: name them, and say whether Crux has its own reading.
+	const bare = info.pages.filter((p) => p.text_length === 0).map((p) => p.page);
+	const server = readServerText(pdfPath);
+	if (server) lines.push(`Crux has read this whole file (${server.text.length} characters, scans included): pdf_extract and pdf_search use that text.`);
+	else if (bare.length) lines.push(`Pages ${pageRanges(bare)} are scanned and have no text. Crux has no reading of this file; use pdf_render for those pages.`);
 	return lines.join("\n");
 }
 
@@ -227,7 +232,7 @@ export async function runPdfReaderAgent(
 		return { path: pdfPath, question: input.question, brief: unreadablePdfFailure(errorShape(err)), pagesRead: [], pagesConsulted: [] };
 	}
 	// A scan with no text layer gives a text-only model nothing at all: say so before any model call.
-	if (info && isScannedPdf(info.pages)) {
+	if (info && isScannedPdf(info.pages) && !readServerText(pdfPath)) {
 		return { path: pdfPath, question: input.question, brief: scannedTextOnlyFailure(modelName), pagesRead: [], pagesConsulted: [] };
 	}
 	const notice = info ? textOnlyFiguresNotice(modelName, visualPages(info.pages)) : undefined;
@@ -331,12 +336,12 @@ export async function runPdfReaderAgent(
 						// pages — a hit's context lines ARE consultation, so they join
 						// the citation set (the unread-finish gate counts them).
 						const { hits } = await pdfSearch(pdfPath, query, { contextLines, literal });
-						for (const h of hits) consulted.add(h.page);
+						for (const h of hits) if (h.page > 0) consulted.add(h.page);
 						const cap = hits.slice(0, 40);
 						const body =
 							cap.length === 0
 								? "No hits."
-								: cap.map((h) => `=== Page ${h.page}, line ${h.line} ===\n${h.context}`).join("\n") +
+								: cap.map((h) => `=== ${h.page > 0 ? `Page ${h.page}, line ${h.line}` : "Crux's reading of the file (no page number)"} ===\n${h.context}`).join("\n") +
 									(hits.length > cap.length ? `\n\n[${hits.length - cap.length} more hits — narrow the query.]` : "");
 						toolResults.push(toolText(call.id, call.name, body));
 					} else if (call.name === "pdf_render" && textOnly) {

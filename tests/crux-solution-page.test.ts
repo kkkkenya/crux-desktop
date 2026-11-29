@@ -21,7 +21,7 @@ const { createCruxHub, cruxControl } = require("../electron/crux-hub.cjs");
 const page = (body = "<svg class=\"fig\" viewBox=\"0 0 10 10\"><line x1=\"0\" y1=\"0\" x2=\"5\" y2=\"5\"/></svg><p>\\(T_A = 2000\\)</p>", head = "") =>
 	`<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>EMM 302 CAT 1 marking scheme</title>\n` +
 	`<script>\nwindow.MathJax = { tex: { inlineMath: [['\\\\(','\\\\)']], displayMath: [['\\\\[','\\\\]']] } };\n</script>\n` +
-	`<script src="${MATHJAX}" async></script>\n<style>svg.fig { width: 100%; height: auto; }</style>${head}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+	`<script>window.MathJax = {};</script>\n<style>svg.fig { width: 100%; height: auto; }</style>${head}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
 
 it("a page in the owner's format passes; the shipped EMM 302 scheme's structure passes too", () => {
 	assert.deepEqual(solutionProblems(page()), []);
@@ -55,14 +55,16 @@ it("withPolicy removes every script the tutor wrote and puts Crux's policy and M
 	const out = withPolicy(evil);
 	assert.ok(isSolutionPage(out));
 	assert.ok(out.startsWith("<!DOCTYPE html>\n<!-- crux-solution-page -->\n<meta http-equiv=\"Content-Security-Policy\""));
-	const scripts = [...out.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
-	assert.deepEqual(scripts, ["<script>", `<script src="${MATHJAX}" async>`], "only Crux's two scripts remain");
+	const scripts = [...out.replace(MATHJAX, "").matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]);
+	assert.deepEqual(scripts, ["<script>", "<script>"], "only Crux's two scripts remain, with no src");
+	assert.doesNotMatch(out, /cdnjs/i, "MathJax is a local copy: nothing loads from a CDN");
 	assert.ok(out.includes(`<script>${CONFIG}</script>`));
 	assert.doesNotMatch(out, /evil\.example|alert\(2\)|evil\/x\.js|http-equiv="refresh"|<base/i);
 	// No inline script runs unless it is Crux's own config (hash), so handlers and javascript: links are dead too.
 	const scriptSrc = /script-src ([^;]+)/.exec(CSP)![1]!;
 	assert.doesNotMatch(scriptSrc, /unsafe-inline|unsafe-eval|\*/);
-	assert.match(scriptSrc, /^'sha256-[A-Za-z0-9+/=]{44}' https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/mathjax\/3\.2\.2\/$/);
+	assert.match(scriptSrc, /^'sha256-[A-Za-z0-9+/=]{44}' 'sha256-[A-Za-z0-9+/=]{44}'$/);
+	assert.ok(CSP.includes(`'sha256-${createHash("sha256").update(MATHJAX, "utf8").digest("base64")}'`), "the hash matches the bundled MathJax");
 	assert.match(CSP, /default-src 'none'.*base-uri 'none'; form-action 'none'/);
 	const hash = createHash("sha256").update(CONFIG, "utf8").digest("base64");
 	assert.ok(CSP.includes(`'sha256-${hash}'`), "the hash matches the config Crux writes");

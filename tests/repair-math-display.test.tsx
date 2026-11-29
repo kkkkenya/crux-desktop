@@ -194,16 +194,18 @@ describe("practice display surfaces", () => {
 		}
 	});
 
-	it("does not change the collapsed preview, dismissal or global prose renderer", () => {
+	it("does not change the collapsed preview or dismissal; prose heals doubled commands (Crux, 2026-11-29)", () => {
 		const preview = renderToStaticMarkup(dock({ statement: doubled }, false));
 		assert.ok(preview.includes(doubled));
 		assert.deepEqual(math(preview).annotations, []);
 		const dismissed = renderToStaticMarkup(<ConcludeCard part={part({ outcome: "dismissed", verdict: doubled }, { reveal: doubled })} />);
 		assert.ok(dismissed.includes("Problem dismissed."));
 		assert.deepEqual(math(dismissed).annotations, []);
+		// Crux override of the upstream rule: DeepSeek/GLM double backslashes in prose too, so the
+		// MessageResponse path heals them (inside math only, and never into a parse failure).
 		const plain = math(renderToStaticMarkup(<MessageResponse>{doubled}</MessageResponse>));
-		assert.deepEqual(plain.annotations, [doubled.slice(1, -1)]);
-		assert.ok(!plain.glyphs.includes("∇")); // Same unchanged assistant/user MessageResponse path.
+		assert.deepEqual(plain.annotations, [doubled.slice(1, -1).replace(/\\\\/g, "\\")]);
+		assert.ok(plain.glyphs.includes("∇"));
 	});
 
 	it("teaching shape parsing retains source bytes; presentation alone recovers them", () => {

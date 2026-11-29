@@ -1,4 +1,5 @@
 import * as fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { documentToMarkdown, type PdfPage } from "./pdf-markdown.ts";
@@ -38,6 +39,41 @@ export interface PdfInfo {
 	/** Mean chars/page — the size class the strategy branches on. */
 	mean_text_length: number;
 	pages: PdfPageInfo[];
+}
+
+/** The text Crux read from a hub file, staged beside the PDF by electron/crux-hub.cjs (scans are read by OCR on the
+ *  server, which the local reader cannot do). It is preferred over local extraction; local extraction is the fallback. */
+export interface ServerText {
+	text: string;
+	pages: number;
+}
+
+export function serverTextPath(pdfPath: string): string {
+	return `${pdfPath}.text.json`;
+}
+
+/** The staged server text for a PDF, or null when there is none (or it is empty). */
+export function readServerText(pdfPath: string): ServerText | null {
+	try {
+		const raw = JSON.parse(readFileSync(serverTextPath(pdfPath), "utf-8")) as { text?: unknown; pages?: unknown };
+		if (typeof raw.text !== "string" || !raw.text.trim()) return null;
+		return { text: raw.text, pages: typeof raw.pages === "number" ? raw.pages : 0 };
+	} catch {
+		return null;
+	}
+}
+
+/** "3", "3-9", "1-2, 5" from page numbers: how empty pages are named to the model. */
+export function pageRanges(pages: readonly number[]): string {
+	const sorted = [...new Set(pages)].sort((a, b) => a - b);
+	const out: string[] = [];
+	for (let i = 0; i < sorted.length; ) {
+		let j = i;
+		while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j++;
+		out.push(j > i ? `${sorted[i]}-${sorted[j]}` : String(sorted[i]));
+		i = j + 1;
+	}
+	return out.join(", ");
 }
 
 /** Load the legacy pdfjs build (runs headless in plain node, no worker). */
@@ -206,16 +242,27 @@ function pageMarkdown(page: PdfPage): string {
 
 /** pdf_extract: Markdown of the requested pages, `--- Page N ---` headed. */
 export async function pdfExtract(filePath: string, pageSpec: string): Promise<string> {
+	// Crux's own reading of the file comes first. It is one text for the whole file (no page marks), so the page spec
+	// cannot narrow it; the caller's size cap does.
+	const server = readServerText(filePath);
+	if (server) {
+		return `(Crux's reading of the whole file${server.pages ? `, ${server.pages} pages` : ""}; page breaks are not marked, so the pages asked for (${pageSpec}) cannot be cut out.)\n${server.text}`;
+	}
 	const { doc } = await openDocument(filePath);
 	const pages = parsePageSpec(pageSpec, doc.numPages);
 	if (pages.length === 0) return "No pages selected — page spec matched nothing.";
 	const converted = await documentToMarkdown(doc, pages);
-	return converted
+	const empty = converted.filter((page) => !pageMarkdown(page)).map((page) => page.number);
+	const body = converted
 		.map((page) => {
-			const body = pageMarkdown(page);
-			return `--- Page ${page.number} ---\n${body || "(no text on this page: it is probably a picture or a scan)"}`;
+			const text = pageMarkdown(page);
+			return `--- Page ${page.number} ---\n${text || "(no text on this page: it is probably a picture or a scan)"}`;
 		})
 		.join("\n");
+	// Said once, up front, so a run of silent empty pages is not mistaken for blank paper.
+	if (!empty.length) return body;
+	const many = empty.length > 1;
+	return `[Page${many ? "s" : ""} ${pageRanges(empty)} ${many ? "are" : "is"} scanned and ${many ? "have" : "has"} no text. Crux has no text reading of this file either, so ${many ? "they need" : "it needs"} pdf_render, or the student's help.]\n${body}`;
 }
 
 export interface PdfSearchHit {
@@ -234,7 +281,6 @@ export async function pdfSearch(
 	opts?: { contextLines?: number; literal?: boolean },
 ): Promise<{ hits: PdfSearchHit[]; pageTexts: Map<number, string> }> {
 	const contextLines = opts?.contextLines ?? 3;
-	const { doc } = await openDocument(filePath);
 	let pattern: RegExp;
 	if (opts?.literal) {
 		pattern = new RegExp(escapeRegex(query), "i");
@@ -247,6 +293,21 @@ export async function pdfSearch(
 	}
 	const hits: PdfSearchHit[] = [];
 	const pageTexts = new Map<number, string>();
+	const server = readServerText(filePath);
+	if (server) {
+		// One text for the whole file: a hit has no page (0), only its surrounding words.
+		pageTexts.set(0, server.text);
+		const reach = Math.max(contextLines, 1) * 120;
+		const re = new RegExp(pattern.source, "gi");
+		for (const m of server.text.matchAll(re)) {
+			if (m[0] === "") continue;
+			const at = m.index ?? 0;
+			hits.push({ page: 0, line: at, context: `>>> ${server.text.slice(Math.max(0, at - reach), at + m[0].length + reach)}` });
+			if (hits.length >= 200) break;
+		}
+		return { hits, pageTexts };
+	}
+	const { doc } = await openDocument(filePath);
 	for (const page of await documentToMarkdown(doc)) {
 		const i = page.number;
 		const text = pageMarkdown(page);

@@ -414,13 +414,13 @@ describe("over-escaped command heal — doubled backslashes in tool args (owner 
 		assert.equal(healOverescapedCommands("$\\\\nabla"), "$\\\\nabla");
 	});
 
-	it("the raw doubled gradient-descent question renders the word-signature (the bug this heal exists for)", () => {
+	it("the raw doubled gradient-descent question is healed in prose too (unit `code`; it used to render the word-signature)", () => {
 		// The real session record (chat_mv7r02og, msg 3), expressed as the
 		// clean form with every backslash doubled — exactly what mimo emitted.
 		const raw = GD_QUESTION.replace(/\\/g, "\\\\");
 		const html = render(raw);
-		assert.ok(!html.includes("∇"), "doubled form does not produce the glyph");
-		assert.ok(html.includes("katex-error"), "doubled form errors in KaTeX");
+		assert.ok(html.includes("∇"), "doubled form now produces the glyph");
+		assert.ok(!html.includes("katex-error"), "and no KaTeX error");
 	});
 
 	it("the healed question renders ∇ and ⊤ with zero KaTeX errors", () => {

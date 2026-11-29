@@ -75,3 +75,16 @@ html[data-motion="off"] .crux-code-panel { animation: none; }
 .crux-sql th, .crux-sql td { padding: 5px 9px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 .crux-sql th { position: sticky; top: 0; background: rgba(28, 25, 23, 0.95); }
 @media (max-width: 720px) { .crux-code-panel { left: 8px; right: 8px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
+
+/* Case results (components/code-run-block.tsx): LeetCode-style verdicts under chat code blocks and in the Code panel */
+.crux-run-bar { margin-top: 6px; }
+.crux-cases { display: grid; gap: 6px; margin-top: 6px; }
+.crux-case-head { margin: 0; font-size: 13px; }
+.crux-case-head[data-v="accepted"] b { color: oklch(0.72 0.17 150); }
+.crux-case-head[data-v="wrong_answer"] b, .crux-case-head[data-v="runtime_error"] b, .crux-case-head[data-v="time_limit"] b { color: var(--destructive); }
+.crux-case-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.crux-case-tab { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); background: none; color: var(--muted-foreground); font: inherit; font-size: 12px; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+.crux-case-tab[aria-selected="true"] { color: var(--foreground); border-color: var(--primary); }
+.crux-case-tab[data-v="accepted"]::before { content: "\2713 "; color: oklch(0.72 0.17 150); }
+.crux-case-tab[data-v="wrong_answer"]::before, .crux-case-tab[data-v="runtime_error"]::before, .crux-case-tab[data-v="time_limit"]::before { content: "\2717 "; color: var(--destructive); }
+.crux-case-label { color: var(--muted-foreground); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
