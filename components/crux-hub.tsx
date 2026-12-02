@@ -15,7 +15,7 @@ import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { FILE_SORT_LABELS, parseSortMode, sortFiles, type FileSortMode } from "@/lib/file-list";
+import { FILE_SORT_LABELS, groupFilesByType, parseSortMode, sortFiles, type FileSortMode } from "@/lib/file-list";
 import { ShareWithClass, TopContributors } from "@/components/crux-study";
 import { CruxJoinHelp } from "@/components/crux-join";
 
@@ -287,7 +287,10 @@ export function HubDialog({ bridge, onClose }: { bridge: CruxBridge | undefined;
 	// Papers and notes stay in their own groups; the sort orders each group.
 	const papers = sortFiles(files?.filter((f) => f.paper) ?? [], sort);
 	const notes = sortFiles(files?.filter((f) => !f.paper) ?? [], sort);
-	const shownIds = [...papers, ...notes].map((f) => f.id);
+	const sections: { label: string; files: CruxFile[] }[] = sort === "type"
+		? groupFilesByType(files ?? []).map((g) => ({ label: g.type, files: g.files }))
+		: [{ label: "Past papers", files: papers }, { label: "Notes and slides", files: notes }];
+	const shownIds = sections.flatMap((g) => g.files).map((f) => f.id);
 	const allPicked = shownIds.length > 0 && shownIds.every((id) => picked.has(id));
 	const toggleAll = () => setPicked(allPicked ? new Set() : new Set(shownIds));
 
@@ -405,15 +408,17 @@ export function HubDialog({ bridge, onClose }: { bridge: CruxBridge | undefined;
 													Sort
 													<select value={sort} onChange={(event) => chooseSort(parseSortMode(event.target.value))} aria-label="Sort files"
 														data-testid="hub-sort" className="cursor-pointer rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground">
-														{(["name", "kind", "saved"] as const).map((mode) => <option key={mode} value={mode}>{FILE_SORT_LABELS[mode]}</option>)}
+														{(["name", "kind", "type", "saved"] as const).map((mode) => <option key={mode} value={mode}>{FILE_SORT_LABELS[mode]}</option>)}
 													</select>
 												</label>
 											</div>
-											{[["Past papers", papers], ["Notes and slides", notes]].map(([label, group]) => (group as CruxFile[]).length > 0 && (
-												<div key={label as string} className="mt-4">
-													<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">{label as string}</p>
+											{sections.map(({ label, files: group }) => group.length > 0 && (
+												<div key={label} className="mt-4">
+													{sort === "type"
+														? <h3 className="mb-1 text-xs uppercase tracking-widest text-muted-foreground" data-testid="hub-type-heading">{label} ({group.length})</h3>
+														: <p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground">{label}</p>}
 													<ul>
-														{(group as CruxFile[]).map((file) => (
+														{group.map((file) => (
 															<FileRow
 																key={file.id}
 																file={file}

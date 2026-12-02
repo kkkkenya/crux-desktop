@@ -13,13 +13,14 @@ export function naturalCompare(a: string, b: string): number {
 	return collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-export type FileSortMode = "name" | "kind" | "recent" | "saved";
-export const FILE_SORT_MODES: readonly FileSortMode[] = ["name", "kind", "recent", "saved"];
+export type FileSortMode = "name" | "kind" | "recent" | "saved" | "type";
+export const FILE_SORT_MODES: readonly FileSortMode[] = ["name", "kind", "recent", "saved", "type"];
 export const FILE_SORT_LABELS: Record<FileSortMode, string> = {
 	name: "Name",
 	kind: "Papers first",
 	recent: "Recently added",
 	saved: "On this computer first",
+	type: "File type",
 };
 
 /** Falls back to name for anything that is not a known mode (a stale or hand-edited setting). */
@@ -42,6 +43,7 @@ export interface SortableFile {
 export function sortFiles<T extends SortableFile>(files: readonly T[], mode: FileSortMode): T[] {
 	const byName = (a: T, b: T) => naturalCompare(a.name, b.name);
 	const copy = [...files];
+	if (mode === "type") return groupFilesByType(copy).flatMap((g) => g.files);
 	if (mode === "saved") return copy.sort((a, b) => Number(b.saved ?? false) - Number(a.saved ?? false) || byName(a, b));
 	if (mode === "kind") return copy.sort((a, b) => Number(b.paper ?? false) - Number(a.paper ?? false) || byName(a, b));
 	if (mode === "recent") {
@@ -49,6 +51,27 @@ export function sortFiles<T extends SortableFile>(files: readonly T[], mode: Fil
 		return copy.sort((a, b) => time(b) - time(a) || byName(a, b));
 	}
 	return copy.sort(byName);
+}
+
+export type FileType = "PDF" | "Word" | "Slides" | "Images" | "Other";
+export const FILE_TYPE_ORDER: readonly FileType[] = ["PDF", "Word", "Slides", "Images", "Other"];
+
+/** Broad type of a file by its extension (any case). */
+export function fileTypeOf(name: string): FileType {
+	const ext = fileExtension(name);
+	if (ext === "pdf") return "PDF";
+	if (ext === "doc" || ext === "docx") return "Word";
+	if (ext === "ppt" || ext === "pptx" || ext === "key") return "Slides";
+	if (["png", "jpg", "jpeg", "gif", "webp", "heic", "heif"].includes(ext)) return "Images";
+	return "Other";
+}
+
+/** Files grouped by type in FILE_TYPE_ORDER (empty groups left out), each group sorted by `inner`. */
+export function groupFilesByType<T extends SortableFile>(files: readonly T[], inner: FileSortMode = "name"): { type: FileType; files: T[] }[] {
+	const inside: FileSortMode = inner === "type" ? "name" : inner;
+	return FILE_TYPE_ORDER
+		.map((type) => ({ type, files: sortFiles(files.filter((f) => fileTypeOf(f.name) === type), inside) }))
+		.filter((g) => g.files.length > 0);
 }
 
 /** Lower-case extension without the dot, or "" when there is none. */
