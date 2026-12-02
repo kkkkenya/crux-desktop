@@ -117,7 +117,8 @@ describe("solution_page: fbd blocks become SVG", () => {
 });
 
 describe("prompts teach the fbd fence", () => {
-	const marking = readFileSync("src/agent/prompts/shared/36-marking-scheme.md", "utf8");
+	// the fbd authoring section moved to 34-figures.md (fixplan-j U6); 36 points to it
+	const marking = readFileSync("src/agent/prompts/shared/34-figures.md", "utf8") + "\n" + readFileSync("src/agent/prompts/shared/36-marking-scheme.md", "utf8");
 
 	it("the marking-scheme prompt names the fbd fence and no longer tells the tutor to call visual for each FBD", () => {
 		assert.ok(marking.includes("```fbd"), "names ```fbd");

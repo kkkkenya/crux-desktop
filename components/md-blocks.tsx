@@ -90,10 +90,13 @@ export function CopyCorner({
 	getText,
 	label,
 	className,
+	alwaysVisible = false,
 }: {
 	getText: () => string;
 	label: string;
 	className?: string;
+	/** Show the icon without hover (a message-level Copy; a hover group would also light every code block's corner). */
+	alwaysVisible?: boolean;
 }) {
 	const [copied, setCopied] = useState(false);
 	const timerRef = useRef<number | undefined>(undefined);
@@ -104,7 +107,10 @@ export function CopyCorner({
 				type="button"
 				aria-label={label}
 				data-testid="md-copy"
-				className="flex size-6 items-center justify-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 group-hover/md:opacity-100"
+				className={cn(
+					"flex size-6 items-center justify-center rounded-md text-muted-foreground/70 transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100",
+					alwaysVisible ? "opacity-60 hover:opacity-100" : "opacity-0 group-hover/md:opacity-100",
+				)}
 				onClick={(e) => {
 					blurAfterPointerClick(e);
 					void copyText(getText()).then((ok) => {

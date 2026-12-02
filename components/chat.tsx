@@ -15,6 +15,7 @@ import {
 	ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import { CopyCorner } from "@/components/md-blocks";
 import { PathText } from "@/components/file-path-chip";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
@@ -1700,6 +1701,17 @@ export function Chat({
 													}
 												}
 											})}
+											{(() => {
+												const source = m.parts
+													.flatMap((p) => (p.type === "text" && typeof p.text === "string" && p.text.trim() !== "" ? [p.text] : []))
+													.join("\n\n");
+												const streamingThis = status === "streaming" && mi === messages.length - 1;
+												return source !== "" && !streamingThis ? (
+													<div className="-mt-1 flex justify-start">
+														<CopyCorner label="Copy message" alwaysVisible getText={() => source} />
+													</div>
+												) : null;
+											})()}
 										</MessageContent>
 									</Message>
 									)}

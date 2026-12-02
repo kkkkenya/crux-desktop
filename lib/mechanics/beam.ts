@@ -22,6 +22,9 @@ export interface BeamSpec {
 	loads: BeamLoad[];
 	section?: Section;
 	material?: Material;
+	/** false: the loaded beam and its reactions only, no shear or moment diagram and no V or M values
+	 *  (practice, while the student is still finding V and M). Default true. */
+	diagrams: boolean;
 }
 
 export function parseBeam(raw: Raw): BeamSpec {
@@ -35,6 +38,8 @@ export function parseBeam(raw: Raw): BeamSpec {
 	const b = support === "simple" ? num(raw, "b", { min: 0, max: length, def: length }) : length;
 	if (support === "simple" && !(b > a)) throw new SpecError(`"b" must be greater than "a" (pin at a, roller at b).`);
 	const fixed = oneOf(raw, "fixed", ["left", "right"] as const, "left");
+	if (raw.diagrams !== undefined && typeof raw.diagrams !== "boolean") throw new SpecError(`"diagrams" must be true or false.`);
+	const diagrams = raw.diagrams !== false;
 	const loads: BeamLoad[] = [];
 	const inBeam = (v: number, k: string) => {
 		if (v < -1e-12 || v > length + 1e-12) throw new SpecError(`"${k}" = ${v} is outside the beam (0 to ${length}).`);
@@ -55,7 +60,7 @@ export function parseBeam(raw: Raw): BeamSpec {
 	const sw = optNum(raw, "self_weight");
 	if (sw !== undefined && sw !== 0) loads.push({ type: "udl", from: 0, to: length, w: sw, label: "w (self-weight)" });
 	if (!loads.length) throw new SpecError(`the beam has no loads (add point loads, a udl or a moment).`);
-	return { kind: "beam", length, unit, forceUnit, support, a, b, fixed, loads, section: parseSection(raw.section), material: parseMaterial(raw.material) };
+	return { kind: "beam", length, unit, forceUnit, support, a, b, fixed, loads, section: parseSection(raw.section), material: parseMaterial(raw.material), diagrams };
 }
 
 function loadName(i: number, base: string) {
@@ -200,7 +205,7 @@ export function solveBeam(s: BeamSpec): Solution {
 		values.MA = r.MR;
 		lines.push(`Aᵧ = ${sig(values.Ay)} ${fu}, M_A = ${sig(Math.abs(r.MR))} ${mu} ${r.MR >= 0 ? "counter-clockwise" : "clockwise"} (Aₓ = 0)`);
 	}
-	lines.push(`max |M| = ${sig(Math.abs(M.value))} ${mu} at x = ${sig(M.x)} ${s.unit}, max |V| = ${sig(Math.abs(V.value))} ${fu}`);
+	if (s.diagrams) lines.push(`max |M| = ${sig(Math.abs(M.value))} ${mu} at x = ${sig(M.x)} ${s.unit}, max |V| = ${sig(Math.abs(V.value))} ${fu}`);
 	const sol: Solution = { values, lines, warnings: [] };
 	if (s.section && s.material) {
 		const mNmm = Math.abs(M.value) * toN(fu) * toMm(s.unit);
@@ -319,6 +324,7 @@ export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string):
 		if (b - a >= 52) sc.text((a + b) / 2, yd - 12, `${sig((ms[i + 1] as number) - (ms[i] as number))} ${s.unit}`, { small: true });
 	}
 	for (const m of ms) sc.line(X(m), yd - 8, X(m), yd + 8, "thin");
+	if (!s.diagrams) return sc.finish(theme, id);
 	// shear and moment diagrams on the same x axis
 	const bp = [...ms];
 	const A = 42;

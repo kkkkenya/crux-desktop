@@ -123,10 +123,37 @@ export const problemInputObject = Type.Object({
 
 export type ProblemInput = Static<typeof problemInputObject>;
 
+/** Pure: does the learner's message ask to SEE something (a diagram, a sketch, help to visualise)? Such a request
+ *  is answered with the figure in the reply, never with a new problem (fixplan-j U6: a prompt rule alone held for
+ *  only some DeepSeek runs, so the problem tool enforces it). */
+export function asksToSee(text: string): boolean {
+	// a bare "figure" or "drawing" is too common ("I can't figure out...", "a problem on drawing SFDs"): only asks count
+	return /\b(diagrams?|visuali[sz](e|ing|ation)|sketch(es)?|pictures?|fbd|free[- ]?body)\b|\b(draw|show)\s+(me|it|this|that|the|a|an|us)\b|\billustrat\w*\b/i.test(text);
+}
+
+/** The learner's latest typed message (a plain user message; thinking submissions are not requests to see). */
+export function latestLearnerText(messages: readonly LhMessage[]): string {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i] as { role?: string; content?: unknown };
+		if (m.role !== "user") continue;
+		if (typeof m.content === "string") return m.content;
+		if (Array.isArray(m.content)) return m.content.map((c: { type?: string; text?: string }) => (c.type === "text" ? c.text ?? "" : "")).join(" ");
+		return "";
+	}
+	return "";
+}
+
+export const SEE_FIRST =
+	"the learner asked to see a figure, not for a new problem. Answer in your message with the figure itself " +
+	"(an ```fbd block; for a beam they are still solving add \"diagrams\":false), one line on what to look at, and end the turn";
+
 export function problemTool(
 	gate: PracticeGate,
 	graphNodes?: PracticeToolContext["graphNodes"],
+	learnerText?: () => string,
 ): AgentTool<typeof problemInputObject> {
+	// one refusal per turn: the tools are built per turn, so a model that still poses after it is let through
+	let refusedToSee = false;
 	return {
 		name: "problem",
 		label: "problem",
@@ -164,6 +191,10 @@ export function problemTool(
 			return { ...(healed as Record<string, unknown>), target: normalized } as never;
 		},
 		execute: async (toolCallId, input) => {
+			if (!gate.problemActive && !refusedToSee && learnerText && asksToSee(learnerText())) {
+				refusedToSee = true;
+				return invalidInputResult("problem", [SEE_FIRST]);
+			}
 			if (gate.problemActive) {
 				return invalidInputResult("problem", [
 					"a problem is already active — call conclude on it before posing the next one",
@@ -289,7 +320,7 @@ export function practiceTools(ctx: PracticeToolContext): Record<string, AgentToo
 	// keep their own (target-normalizing) prepareArguments as the composed
 	// inner pass; the double heal is idempotent by construction.
 	return healToolRecord({
-		problem: problemTool(gate, ctx.graphNodes),
+		problem: problemTool(gate, ctx.graphNodes, () => latestLearnerText(ctx.chatStore.getChat(ctx.chatId)?.messages ?? [])),
 		conclude: concludeTool(gate, ctx.onConclude),
 		read: readTool,
 		ls: lsTool,

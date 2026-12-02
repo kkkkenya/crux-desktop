@@ -398,6 +398,19 @@ function createWindow(url) {
 	// covers ⌘= / layout variants the menu's ⌘Plus may not claim — menu-
 	// claimed keys never reach before-input-event, so exactly one of the
 	// two applies any given zoom keypress.
+	// Right-click menu: Cut / Copy / Paste / Select All, enabled by what the
+	// click landed on (the Edit menu keeps the keyboard shortcuts).
+	win.webContents.on("context-menu", (_event, params) => {
+		const f = params.editFlags;
+		const hasSelection = Boolean(params.selectionText && params.selectionText.trim() !== "");
+		Menu.buildFromTemplate([
+			{ role: "cut", enabled: params.isEditable && f.canCut },
+			{ role: "copy", enabled: hasSelection || f.canCopy },
+			{ role: "paste", enabled: params.isEditable && f.canPaste },
+			{ type: "separator" },
+			{ role: "selectAll", enabled: f.canSelectAll },
+		]).popup({ window: win });
+	});
 	win.webContents.on("did-finish-load", () => {
 		win.webContents.send("lh:zoom", win.webContents.getZoomFactor());
 	});

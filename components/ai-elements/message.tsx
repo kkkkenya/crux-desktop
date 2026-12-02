@@ -405,7 +405,7 @@ MessageResponse.displayName = "MessageResponse";
 
 /** Fully escaped fences need real line breaks before Markdown can recognize
  * them; other layout recovery stays with the math/content reader. */
-function repairToolContent(content: string): string {
+export function repairToolContent(content: string): string {
   const escapedFence = !content.includes("\n") && content.includes("```") && content.includes("\\n");
   return repairMathForDisplay(escapedFence ? content.replace(/\\n/g, "\n") : content);
 }
