@@ -4,7 +4,7 @@
  * solution page and the tests all share it.
  */
 
-export type Kind = "incline" | "beam" | "pulley" | "shaft" | "joint";
+export type Kind = "incline" | "beam" | "pulley" | "shaft" | "joint" | "phasor" | "waveform" | "power" | "bode" | "circuit";
 
 /** Thrown for a spec the solver cannot use; the message is shown to the reader. */
 export class SpecError extends Error {}

@@ -14,6 +14,16 @@ import { applyPulley, drawPulley, parsePulley, pulleyControls, solvePulley } fro
 import type { PulleySpec } from "./pulley.ts";
 import { applyShaft, drawShaft, parseShaft, shaftControls, solveShaft } from "./shaft.ts";
 import type { ShaftSpec } from "./shaft.ts";
+import { applyPhasor, drawPhasor, phasorControls, parsePhasor, solvePhasor } from "./phasor.ts";
+import type { PhasorSpec } from "./phasor.ts";
+import { applyWaveform, drawWaveform, waveformControls, parseWaveform, solveWaveform } from "./waveform.ts";
+import type { WaveformSpec } from "./waveform.ts";
+import { applyPower, drawPower, powerControls, parsePower, solvePower } from "./power.ts";
+import type { PowerSpec } from "./power.ts";
+import { applyBode, drawBode, bodeControls, parseBode, solveBode } from "./bode.ts";
+import type { BodeSpec } from "./bode.ts";
+import { applyCircuit, drawCircuit, circuitControls, parseCircuit, solveCircuit } from "./circuit.ts";
+import type { CircuitSpec } from "./circuit.ts";
 import { LIGHT_THEME, SpecError } from "./types.ts";
 import type { Control, Figure, Kind, Mismatch, Solution, Theme } from "./types.ts";
 import { hash, isObj } from "./util.ts";
@@ -21,7 +31,7 @@ import { hash, isObj } from "./util.ts";
 export type { Control, Figure, Kind, Mismatch, Solution, Theme } from "./types.ts";
 export { LIGHT_THEME, SpecError } from "./types.ts";
 
-export type Spec = InclineSpec | BeamSpec | PulleySpec | ShaftSpec | JointSpec;
+export type Spec = InclineSpec | BeamSpec | PulleySpec | ShaftSpec | JointSpec | PhasorSpec | WaveformSpec | PowerSpec | BodeSpec | CircuitSpec;
 
 export interface Parsed {
 	spec: Spec;
@@ -29,7 +39,7 @@ export interface Parsed {
 	claimed: Record<string, number>;
 }
 
-export const KINDS: readonly Kind[] = ["incline", "beam", "pulley", "shaft", "joint"];
+export const KINDS: readonly Kind[] = ["incline", "beam", "pulley", "shaft", "joint", "phasor", "waveform", "power", "bode", "circuit"];
 
 export type ParseResult = { ok: true; parsed: Parsed } | { ok: false; error: string };
 
@@ -77,6 +87,16 @@ function parseKind(kind: Kind, raw: Record<string, unknown>): Spec {
 			return parseShaft(raw);
 		case "joint":
 			return parseJoint(raw);
+		case "phasor":
+			return parsePhasor(raw);
+		case "waveform":
+			return parseWaveform(raw);
+		case "power":
+			return parsePower(raw);
+		case "bode":
+			return parseBode(raw);
+		case "circuit":
+			return parseCircuit(raw);
 	}
 }
 
@@ -92,6 +112,16 @@ export function solve(spec: Spec): Solution {
 			return solveShaft(spec);
 		case "joint":
 			return solveJoint(spec);
+		case "phasor":
+			return solvePhasor(spec);
+		case "waveform":
+			return solveWaveform(spec);
+		case "power":
+			return solvePower(spec);
+		case "bode":
+			return solveBode(spec);
+		case "circuit":
+			return solveCircuit(spec);
 	}
 }
 
@@ -107,6 +137,16 @@ export function draw(spec: Spec, solution: Solution, theme: Theme = LIGHT_THEME,
 			return drawShaft(spec, solution, theme, idPrefix);
 		case "joint":
 			return drawJoint(spec, solution, theme, idPrefix);
+		case "phasor":
+			return drawPhasor(spec, solution, theme, idPrefix);
+		case "waveform":
+			return drawWaveform(spec, solution, theme, idPrefix);
+		case "power":
+			return drawPower(spec, solution, theme, idPrefix);
+		case "bode":
+			return drawBode(spec, solution, theme, idPrefix);
+		case "circuit":
+			return drawCircuit(spec, solution, theme, idPrefix);
 	}
 }
 
@@ -122,6 +162,16 @@ export function controlsFor(spec: Spec): Control[] {
 			return shaftControls(spec);
 		case "joint":
 			return jointControls(spec);
+		case "phasor":
+			return phasorControls(spec);
+		case "waveform":
+			return waveformControls(spec);
+		case "power":
+			return powerControls(spec);
+		case "bode":
+			return bodeControls(spec);
+		case "circuit":
+			return circuitControls(spec);
 	}
 }
 
@@ -144,6 +194,21 @@ export function applyControls(spec: Spec, values: Record<string, number>): Spec 
 				break;
 			case "joint":
 				out = applyJoint(out, key, v);
+				break;
+			case "phasor":
+				out = applyPhasor(out, key, v);
+				break;
+			case "waveform":
+				out = applyWaveform(out, key, v);
+				break;
+			case "power":
+				out = applyPower(out, key, v);
+				break;
+			case "bode":
+				out = applyBode(out, key, v);
+				break;
+			case "circuit":
+				out = applyCircuit(out, key, v);
 				break;
 		}
 	}
