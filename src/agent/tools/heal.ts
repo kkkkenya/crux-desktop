@@ -24,8 +24,27 @@
 
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { healEncodedArguments } from "../../core/argument-heal.ts";
+import { repairLatex } from "../../core/math-delims.ts";
 
 export { healEncodedArguments };
+
+/** The tools whose text fields the student reads as maths: LaTeX a JSON reader or a doubling model mangled is put back
+ *  before the record is stored (display repairs old records the same way). `figure` is SVG or an fbd spec: skipped. */
+const LATEX_TOOLS = new Set(["quiz", "probe", "explain", "recall", "ask_user_question", "problem", "conclude"]);
+
+function repairLatexIn(value: unknown, key?: string): unknown {
+	if (typeof value === "string") return key === "figure" ? value : repairLatex(value);
+	if (Array.isArray(value)) {
+		const mapped = value.map((v) => repairLatexIn(v));
+		return mapped.some((v, i) => v !== value[i]) ? mapped : value;
+	}
+	if (value && typeof value === "object") {
+		const entries = Object.entries(value as Record<string, unknown>);
+		const mapped = entries.map(([k, v]) => [k, repairLatexIn(v, k)] as const);
+		return mapped.some(([, v], i) => v !== entries[i]![1]) ? Object.fromEntries(mapped) : value;
+	}
+	return value;
+}
 
 /** Wrap ONE tool with the standard heal: the tool's own prepareArguments
  *  (options-unwrap, target normalization, …) runs first, then the heal
@@ -35,7 +54,10 @@ export function withArgumentHeal(tool: AgentTool<any>): AgentTool<any> {
 	const inner = tool.prepareArguments;
 	return {
 		...tool,
-		prepareArguments: (args: unknown) => healEncodedArguments(inner ? inner(args) : args, tool.parameters),
+		prepareArguments: (args: unknown) => {
+			const healed = healEncodedArguments(inner ? inner(args) : args, tool.parameters);
+			return LATEX_TOOLS.has(tool.name) ? repairLatexIn(healed) : healed;
+		},
 	};
 }
 

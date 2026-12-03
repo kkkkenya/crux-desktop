@@ -438,6 +438,11 @@ export async function figureProblems(figure?: string): Promise<string[]> {
 	if (figure.length > FIGURE_MAX_CHARS) {
 		return [`figure is ${figure.length} characters; the cap is ${FIGURE_MAX_CHARS} — simplify it.`];
 	}
+	if (figure.trimStart().startsWith("{")) {
+		const { runFbd } = await import("../../../lib/mechanics/index.ts");
+		const r = runFbd(figure);
+		return r.ok ? [] : [`figure is not a valid fbd spec: ${r.error}`];
+	}
 	try {
 		const { Resvg } = await import("@resvg/resvg-js");
 		// The bytes the learner's browser gets (SvgImage's display repairs).

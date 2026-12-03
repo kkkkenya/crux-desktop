@@ -34,7 +34,7 @@ import {
   type PluginConfig,
 } from "streamdown";
 import { mdComponents } from "@/components/md-blocks";
-import { escapeTableMathPipes, healOverescapedCommands, repairMathForDisplay, transformMathDelimiters } from "@/src/core";
+import { escapeTableMathPipes, healOverescapedCommands, repairLatex, repairMathForDisplay, transformMathDelimiters } from "@/src/core";
 import { mergeCasesFences } from "@/lib/code/cases";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
@@ -407,7 +407,7 @@ MessageResponse.displayName = "MessageResponse";
  * them; other layout recovery stays with the math/content reader. */
 export function repairToolContent(content: string): string {
   const escapedFence = !content.includes("\n") && content.includes("```") && content.includes("\\n");
-  return repairMathForDisplay(escapedFence ? content.replace(/\\n/g, "\n") : content);
+  return repairLatex(repairMathForDisplay(escapedFence ? content.replace(/\\n/g, "\n") : content));
 }
 
 /** Recovery is a tool-text presentation concern, not a shape/answer-data

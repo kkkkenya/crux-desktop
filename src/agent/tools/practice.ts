@@ -195,6 +195,11 @@ export function problemTool(
 				refusedToSee = true;
 				return invalidInputResult("problem", [SEE_FIRST]);
 			}
+			if (/(as shown|shown (below|above)|the (figure|diagram|circuit|network) below)/i.test(input.statement) && !/```\s*fbd/i.test(input.statement)) {
+				return invalidInputResult("problem", [
+					"the statement refers to a figure but carries none: add an ```fbd block inside the statement, or reword it",
+				]);
+			}
 			if (gate.problemActive) {
 				return invalidInputResult("problem", [
 					"a problem is already active — call conclude on it before posing the next one",

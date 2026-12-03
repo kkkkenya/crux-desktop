@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { VisualOutputCard } from "@/components/artifacts/visual-card";
+import { questionFigureSvg } from "@/lib/mechanics/question-figure";
 
 /**
  * The question-figure layout (owner, 2026-10-27), shared by the dock and the
@@ -19,7 +20,8 @@ export function FigureSplit({
 	children: ReactNode;
 	bodyClassName?: string;
 }) {
-	if (!figure) {
+	const svg = questionFigureSvg(figure) ?? figure;
+	if (!svg) {
 		return (
 			<>
 				{head}
@@ -31,7 +33,7 @@ export function FigureSplit({
 		<div className="grid gap-x-4 sm:grid-cols-2 sm:grid-rows-[auto_1fr]" data-testid="figure-split">
 			<div>{head}</div>
 			<div className="sm:col-start-2 sm:row-span-2 sm:row-start-1">
-				<VisualOutputCard output={{ svg: figure }} />
+				<VisualOutputCard output={{ svg }} />
 			</div>
 			<div className={bodyClassName}>{children}</div>
 		</div>

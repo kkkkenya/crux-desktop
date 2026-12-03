@@ -145,3 +145,31 @@ export function escapeTableMathPipes(markdown: string): string {
 			body.includes("|") ? "$" + body.replace(/(?<!\\)\|/g, "\\vert{}") + "$" : whole)
 		: l).join("\n");
 }
+
+/** Put back LaTeX that a JSON reader or a doubling model mangled, inside maths only: \f \t \b \r \n control
+ * characters swallowed from \frac, \dfrac, \times, \text, \theta, \tau, \tan, \beta, \bar, \boldsymbol, \rho, \right,
+ * \rm, \nabla, \nu, \neq, \newline and the other known commands, and doubled backslashes before a command or a
+ * thin-space. "\\" row breaks and prose outside $…$ are left alone. Idempotent. */
+export function repairLatex(text: string): string {
+	if (!/[\\\b\t\n\v\f\r]|dfrac|tfrac/.test(text)) return text;
+	let restored = healOverescapedCommands(restoreMathEscapes(text));
+	if (restored.includes("\\\\ ")) {
+		// two backslashes and a space is a row break only inside an environment; elsewhere it is a doubled "\ " space
+		restored = mapMathContent(restored, (body) => /\\begin\{/.test(body) ? body : body.replace(/(?<!\\)\\\\(?= )/g, "\\"));
+	}
+	// \dfrac / \tfrac whose backslash was dropped ("dfrac126"): only when braces follow, inside maths
+	restored = mapMathContent(restored, (body) => body.replace(/(?<![\\A-Za-z])([dt]frac)(?=\{)/g, "\\$1"));
+	return wrapBareLatex(restored);
+}
+
+const BARE_LATEX = /(?<![\w$\\])(?:[\w{}^()+\-*/=.,]|\\ )*\\([A-Za-z]+)(?:[\w{}^()+\-*/=.,\\]| (?=[\\=+\-*/^_]|\d))*/g;
+/** A text with TeX commands but no maths delimiters at all ("R_\text{tot}=4+2=6\ \Omega"): wrap each run that holds
+ * a known command in $…$. Texts that already carry $, \( or \[ or code fences are left alone, and so is prose. */
+export function wrapBareLatex(text: string): string {
+	if (!text.includes("\\") || /[$`]|\\[(\[]/.test(text)) return text;
+	return text.replace(BARE_LATEX, (run: string, name: string) => {
+		if (!knownTexCommand(name)) return run;
+		const trimmed = run.replace(/[\s.,;:]+$/, "");
+		return "$" + trimmed + "$" + run.slice(trimmed.length);
+	});
+}

@@ -109,12 +109,26 @@ export function askOptionProblems(options: Array<{ label: string; value?: string
 
 /** The full quiz authoring contract: option sanity + correctAnswer must be
  *  gradeable. Empty result = a quiz the dock can arm and grade faithfully. */
+/** Text that points at a picture ("as shown", "the circuit below", "see figure") with no figure to point at. */
+const FIGURE_REFERENCE = /(as shown|shown (below|above|here|in the (figure|diagram))|see (the )?(figure|fig\.?|diagram)|(in|from|using|use) the (figure|diagram|circuit|network|drawing|sketch)|the (figure|diagram|circuit|network|beam|frame|truss) (below|above|shown))/i;
+export function figureReferenceProblem(input: { question?: string; details?: string; figure?: string }): string | null {
+	if (input.figure !== undefined && input.figure.trim() !== "") return null;
+	if (!FIGURE_REFERENCE.test(`${input.question ?? ""}
+${input.details ?? ""}`)) return null;
+	return "the question refers to a figure but carries none: add the figure (an fbd spec in `figure`) or reword the question";
+}
+
 export function quizInputProblems(input: {
+	question?: string;
+	details?: string;
+	figure?: string;
 	options: Array<{ label: string; value?: string }>;
 	correctAnswer: string | string[];
 	multiSelect?: boolean;
 }): string[] {
 	const { problems, keys } = optionProblems(input.options);
+	const refers = figureReferenceProblem(input);
+	if (refers) problems.push(refers);
 
 	// Preserve exact option keys before trying copy-syntax cleanup — the
 	// same option-aware coercion runs at the display and grading seams.
@@ -161,7 +175,10 @@ export const FIGURE_MAX_CHARS = 20000;
 const questionFigure = Type.Optional(
 	Type.String({
 		description:
-			"Optional figure shown beside the question: ONE complete <svg>…</svg> document with explicit width/height " +
+			"Optional figure shown beside the question. Either a complete <svg>…</svg> document, or an fbd spec (the same JSON " +
+			"as an ```fbd block, e.g. {\"kind\":\"circuit\",...}) that Crux draws for you: prefer the spec for circuits, beams, " +
+			"pulleys, shafts, inclines, joints, phasors, waveforms, power triangles and Bode plots. Never write \"as shown\" " +
+			"without a figure. An SVG is ONE document with explicit width/height " +
 			"and a matching viewBox, a white background, dark strokes, and sans-serif labels. Where the learner answers it " +
 			// The dock's figure column caps near 327px (owner, 2026-10-31); answered cards keep natural size.
 			"is shown at most about 320 px wide (narrower on small screens), and a wider figure is scaled down with its " +
@@ -373,7 +390,9 @@ export const explainDisplayInputSchema = Type.Object({
 
 /** The explain authoring contract: the commitment must exist. Empty
  *  result = an explain the dock can arm and the model can grade against. */
-export function explainInputProblems(input: { correctAnswer: string }): string[] {
+export function explainInputProblems(input: { correctAnswer: string; question?: string; details?: string; figure?: string }): string[] {
+	const refers = figureReferenceProblem(input);
+	if (refers) return [refers];
 	if (input.correctAnswer.trim().length === 0) {
 		return ["correctAnswer is required — commit to the full correct answer BEFORE posing the question."];
 	}
