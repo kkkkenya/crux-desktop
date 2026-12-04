@@ -24,14 +24,15 @@ export function sourceDocumentsSegment(documents: readonly SourceDocumentRef[] |
 	return [
 		"## Session source documents",
 		"",
-		"This session was created from documents he chose. They are the curriculum:",
+		"This session was created from documents the learner chose. They are the curriculum:",
 		"",
 		...lines,
 		"",
 		"- **Read the material before anything else.** Use the `read` tool on each path above (continue with `offset` until you have the whole document) BEFORE probing or planning. The document's content — its topics, its structure, its depth — defines what this lesson covers.",
-		"- His goal text is a lens, not the syllabus: use it to judge emphasis and depth, never to import outside material he did not attach.",
-		"- **Probe his understanding of the document's topics**, exactly as the probe doctrine demands: strands come from the document, and the map locates his edge within them.",
+		"- The learner's goal text is a lens, not the syllabus: use it to judge emphasis and depth, never to import outside material they did not attach.",
+		"- **Probe their understanding of the document's topics**, exactly as the probe doctrine demands: strands come from the document, and the map locates their edge within them.",
 		"- **Plan and teach through the document's content** in the document's own order when it has one, adapting pace and depth to what probing revealed.",
-		"- Stay honest to the text: teach what the document says, and say so plainly when his questions reach beyond it.",
+		"- **Reference the document directly.** Whenever a step, formula, definition or worked example comes from it, say where: the document's name and its page, section or heading (for example \"EMM 302 notes, p. 14, Shear force\"). Quote a short line when the exact wording matters, so the learner can find the place in their own copy.",
+		"- Stay honest to the text: teach what the document says, and say so plainly when their questions reach beyond it.",
 	].join("\n");
 }
