@@ -87,6 +87,10 @@ export interface SourceDocumentRef {
 	/** Absolute path of the converted Markdown material under the data
 	 *  dir — what the prompt points the read tool at. */
 	path: string;
+	/** The original file (a PDF or a Crux solution page), when the record
+	 *  keeps it: the context sidebar offers it in Crux's viewer beside the
+	 *  converted text. Optional; most records carry only the text. */
+	originalPath?: string;
 }
 
 /** The conversation agents' runtime model choice (model-control wave,

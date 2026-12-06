@@ -93,3 +93,14 @@ body:has(#crux-reading > .crux-mini) .crux-pdf-dock { display: none; }
 	.crux-mini-page, .crux-mini-go, .crux-iconbtn { transition: none; }
 }
 @media print { .crux-pdfview, .crux-pdf-dock { display: none !important; } }
+
+/* The context sidebar (components/session-context.tsx): the passage the tutor means, a quiet highlight that settles. */
+.crux-context-block { border-radius: 6px; scroll-margin: 24px; }
+.crux-context-on { background: rgba(242, 194, 0, 0.12); box-shadow: -3px 0 0 rgba(242, 194, 0, 0.7); padding: 4px 8px; margin-left: -8px; margin-right: -8px; animation: crux-context-in 1.2s ease-out; }
+@keyframes crux-context-in { from { background: rgba(242, 194, 0, 0.32); } }
+.crux-context-mark { background: rgba(242, 194, 0, 0.35); color: inherit; border-radius: 3px; padding: 0 1px; }
+.crux-context-page { margin: 14px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); border-top: 1px solid var(--border); padding-top: 6px; }
+.crux-context-dot { position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 999px; background: rgb(242, 194, 0); box-shadow: 0 0 0 2px var(--background); }
+body:has([data-testid="session-context"]) .crux-pdfview { right: 380px; }
+body:has([data-testid="session-context"]):has([data-testid="crux-notes"]) .crux-pdfview { right: 720px; }
+@media (prefers-reduced-motion: reduce) { .crux-context-on { animation: none; } }

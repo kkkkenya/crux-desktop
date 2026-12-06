@@ -26,6 +26,7 @@ export {
 	materialPathFor,
 	stageSessionDocuments,
 	startDocumentExtraction,
+	readSessionDocument,
 	type StagedDocument,
 } from "./session-documents.ts";
 export * from "./commit-positions.ts";

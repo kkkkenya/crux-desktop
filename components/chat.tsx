@@ -63,6 +63,7 @@ const CRUX_BUSY_MARK = "[crux:gemini-busy]";
 import type { PlanBlockData } from "@/src/core";
 import type { SourceDocumentRef } from "@/src/core";
 import { SourceDocumentsChips } from "@/components/session-documents";
+import { SessionContextPanel, SourcesChip, useSessionContext } from "@/components/session-context";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
 import { SessionMessageNavigation } from "@/components/session-navigation";
@@ -920,6 +921,8 @@ export function Chat({
 	const [planOpen, setPlanOpen] = useState(false);
 	// Crux: the notes column beside the session (study guide, pinned text).
 	const [notesOpen, setNotesOpen] = useNotesOpen();
+	// The context sidebar (2026-12-06): the session's documents, opened where the tutor's latest message points.
+	const context = useSessionContext(chatId, (sourceDocuments?.length ?? 0) > 0, messages);
 	// Crux hosted models: Gemini was busy, so switch this session to DeepSeek and send the answer again.
 	const switchToCruxFallback = async () => {
 		const res = await fetch(`/api/chats/${chatId}/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: { provider: "crux", id: "deepseek-flash" } }) }).catch(() => null);
@@ -1447,6 +1450,9 @@ export function Chat({
 					    documents this session was created from (hover shows the
 					    staged converted copy's path). Teach sessions only — the
 					    creation route never stages documents on practice. */}
+					{(sourceDocuments?.length ?? 0) > 0 && (
+						<SourcesChip open={context.open} fresh={context.fresh} onToggle={() => context.setOpen(!context.open)} />
+					)}
 					<SourceDocumentsChips documents={sourceDocuments ?? []} />
 					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
 					    with uncovered vs the chunk threshold, pulses while a run is in
@@ -1889,6 +1895,7 @@ export function Chat({
 				<AbortTurnDialog mode={abortAsk} onClose={() => setAbortAsk(null)} onConfirm={confirmAbort} busy={busy} />
 				</div>
 			</div>
+			{context.open && <SessionContextPanel chatId={chatId} docs={context.docs} target={context.target} onShow={context.show} onClose={() => context.setOpen(false)} />}
 			{notesOpen && <CruxNotesPanel chatId={chatId} title={titleText} onClose={() => setNotesOpen(false)} />}
 		</div>
 		</JobsContext.Provider>

@@ -41,7 +41,7 @@
 	form[data-testid="composer"] > .lh-input, form[data-testid="composer"] > [data-file-path-default], form[data-testid="composer"] > div:first-child { flex: 1 0 100%; min-width: 0; }
 
 	/* Notes: full screen, above the bar. */
-	[data-testid="crux-notes"] { position: fixed; z-index: 46; inset: 0 0 var(--crux-bar) 0; width: 100% !important; height: auto !important; background: var(--card); }
+	[data-testid="crux-notes"], [data-testid="session-context"] { position: fixed; z-index: 46; inset: 0 0 var(--crux-bar) 0; width: 100% !important; height: auto !important; background: var(--card); }
 
 	/* The viewer fills the screen; its tools wrap. */
 	.crux-pdfview, body:has([data-testid="crux-notes"]) .crux-pdfview { right: 0; }

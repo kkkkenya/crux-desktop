@@ -95,3 +95,16 @@ export function startDocumentExtraction(documents: readonly StagedDocument[]): v
 	}
 	if (documents.length > 0) emit("sources-changed", {});
 }
+
+/** A session document's staged text, for the context sidebar (GET /api/chats/:id/documents/:n). Read from the
+ *  materials folder by file name only: the record's absolute path may name another computer's data folder (a copied
+ *  data dir), and nothing outside data/graph/materials is ever served. Null when the file is gone. */
+export function readSessionDocument(doc: Pick<SourceDocumentRef, "path">): string | null {
+	const base = path.basename(String(doc.path || "").replace(/\\/g, "/"));
+	if (!/^[\w.-]+\.(?:md|txt)$/i.test(base)) return null;
+	try {
+		return fs.readFileSync(path.join(PATHS.materials, base), "utf8");
+	} catch {
+		return null;
+	}
+}
