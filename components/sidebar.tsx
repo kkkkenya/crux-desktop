@@ -476,14 +476,29 @@ function SessionsSidebar() {
 		refreshInFlightRef.current = true;
 		try {
 			const res = await fetch("/api/chats", { cache: "no-store" });
-			const d = (await res.json()) as { chats: ChatListItem[] };
+			const d = (await res.json()) as { chats?: ChatListItem[] };
+			// Only a real list replaces the shown one: a refused or failed answer
+			// (a 403 while the window's trust header is not yet in place, a
+			// restarting server) used to leave the list stale until the next event,
+			// which looked like sessions disappearing. Retry shortly instead.
+			if (!res.ok || !Array.isArray(d.chats)) throw new Error(`chats ${res.status}`);
 			setChats(d.chats);
 		} catch {
-			// a transient failure keeps the last snapshot
 			setChats((prev) => prev ?? []);
+			setTimeout(() => void refreshRef.current(), 2000);
 		} finally {
 			refreshInFlightRef.current = false;
 		}
+	}, []);
+	const refreshRef = useRef(refresh);
+	refreshRef.current = refresh;
+	// Coming back to the window lands the server's list again: events missed
+	// while the app was in the background (or across a restart) never leave
+	// the list stale.
+	useEffect(() => {
+		const onFocus = () => void refreshRef.current();
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
 	}, []);
 
 	/* Instant rename propagation (2026-09-17): the chat header's rename
@@ -537,8 +552,6 @@ function SessionsSidebar() {
 	   (reconnect / dev-restart) is immediate. lh:turn-state +
 	   lh:chat-renamed stay for same-tab INSTANTS — local beats any
 	   round-trip. */
-	const refreshRef = useRef(refresh);
-	refreshRef.current = refresh;
 	const eventDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const scheduleEventRefresh = () => {
 		if (eventDebounceRef.current) clearTimeout(eventDebounceRef.current);

@@ -190,7 +190,7 @@ export function SessionContextPanel({ chatId, docs, target, onShow, onClose }: {
 	const where = place ? whereText(blocks, place) : "";
 	return (
 		<aside data-testid="session-context" aria-label="Your documents"
-			className="lh-no-drag flex h-dvh w-[440px] shrink-0 flex-col border-l border-border bg-card/80 backdrop-blur-md">
+			className="lh-no-drag flex h-dvh w-[min(440px,38vw)] min-w-[280px] shrink-0 flex-col border-l border-border bg-card/80 backdrop-blur-md">
 			<header className="flex h-15 shrink-0 items-center gap-2 border-b border-border px-3">
 				<LibraryIcon className="size-4 text-primary" aria-hidden />
 				<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your documents</span>

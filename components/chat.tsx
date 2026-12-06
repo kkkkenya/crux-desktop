@@ -62,7 +62,6 @@ import { CodeChip } from "@/components/crux-code";
 const CRUX_BUSY_MARK = "[crux:gemini-busy]";
 import type { PlanBlockData } from "@/src/core";
 import type { SourceDocumentRef } from "@/src/core";
-import { SourceDocumentsChips } from "@/components/session-documents";
 import { SessionContextPanel, SourcesChip, useSessionContext } from "@/components/session-context";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
@@ -1446,14 +1445,13 @@ export function Chat({
 					{/* Crux: papers, notes and marking schemes in a reader beside the lesson. */}
 					<FilesChip />
 					<CodeChip />
-					{/* Source documents (issue #175): read-only chips naming the
-					    documents this session was created from (hover shows the
-					    staged converted copy's path). Teach sessions only — the
-					    creation route never stages documents on practice. */}
+					{/* Source documents (issue #175): one "Sources" button opens the
+					    context panel, which lists them. The old row of one chip per
+					    file (up to 160px each, never shrinking) overflowed the top bar
+					    and covered the title and buttons with four files (2026-12-06). */}
 					{(sourceDocuments?.length ?? 0) > 0 && (
 						<SourcesChip open={context.open} fresh={context.fresh} onToggle={() => context.setOpen(!context.open)} />
 					)}
-					<SourceDocumentsChips documents={sourceDocuments ?? []} />
 					{/* The extraction ring (owner-locked redesign, 2026-09-24): fills
 					    with uncovered vs the chunk threshold, pulses while a run is in
 					    flight, vanishes when the graph is off. Click → the exact
