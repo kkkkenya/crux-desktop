@@ -15,7 +15,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, Element:
 	CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true });
 const originalFetch = globalThis.fetch;
 let root: Root | undefined, host: HTMLDivElement | undefined;
-const status = (state: ClaudeCodeStatus["state"], version: string | null = null): ClaudeCodeStatus => ({ state, version, minimumVersion: "2.1.259" });
+const status = (state: ClaudeCodeStatus["state"], version: string | null = null): ClaudeCodeStatus => ({ state, version, minimumVersion: "2.1.330" });
 const button = () => document.querySelector<HTMLButtonElement>('[data-testid="claude-code-check-again"]')!;
 const toggle = () => document.querySelector<HTMLButtonElement>('[role="switch"]')!;
 const label = () => document.querySelector('[role="status"]')?.textContent;
@@ -86,16 +86,16 @@ test("recheck matches Connect styling; Manage remains ghost", async () => {
 
 for (const [value, text] of [
 	[status("not-found"), "Not found"],
-	[status("meets-minimum", "2.1.310"), "Version 2.1.310 · meets minimum"],
-	[status("update-required", "2.1.258"), "Version 2.1.258 · update required"],
+	[status("meets-minimum", "2.1.330"), "Version 2.1.330 · meets minimum"],
+	[status("update-required", "2.1.329"), "Version 2.1.329 · update required"],
 	[status("version-unchecked"), "Version could not be checked"],
 ] as const) test(`installation display: ${text}`, () => assert.equal(claudeCodeStatusLabel(value), text));
 
 test("enabled mount checks once; outlined Check again refreshes without probing authentication", async () => {
 	let probes = 0;
-	const calls = fixture(async () => Response.json(++probes === 1 ? status("not-found") : status("meets-minimum", "2.1.310")));
+	const calls = fixture(async () => Response.json(++probes === 1 ? status("not-found") : status("meets-minimum", "2.1.330")));
 	await mount(); assert.equal(label(), "Not found");
-	await act(async () => button().click()); assert.equal(label(), "Version 2.1.310 · meets minimum");
+	await act(async () => button().click()); assert.equal(label(), "Version 2.1.330 · meets minimum");
 	assert.equal(calls.filter((call) => call === "GET /api/claude-code").length, 2);
 });
 
@@ -113,17 +113,17 @@ test("slow checks disable recheck; switching off aborts pending version work wit
 	fixture((init) => { signal = init?.signal; return new Promise<Response>((done) => { resolve = done; }); });
 	await mount(); assert.equal(label(), "Checking…"); assert(button().disabled); assert(!toggle().disabled);
 	await act(async () => toggle().click()); assert(signal?.aborted); assert(!button());
-	await act(async () => resolve(Response.json(status("meets-minimum", "2.1.310")))); assert.equal(label(), undefined);
+	await act(async () => resolve(Response.json(status("meets-minimum", "2.1.330")))); assert.equal(label(), undefined);
 });
 
 for (const failure of ["network", "http", "payload"] as const) test(`${failure} failure never retains a stale meets-minimum status`, async () => {
 	let calls = 0;
 	fixture(async () => {
-		if (++calls === 1) return Response.json(status("meets-minimum", "2.1.310"));
+		if (++calls === 1) return Response.json(status("meets-minimum", "2.1.330"));
 		if (failure === "network") throw new Error("offline");
 		return failure === "http" ? new Response(null, { status: 503 }) : Response.json({ state: "authenticated" });
 	});
-	await mount(); assert.equal(label(), "Version 2.1.310 · meets minimum");
+	await mount(); assert.equal(label(), "Version 2.1.330 · meets minimum");
 	await act(async () => button().click()); assert.equal(label(), "Version could not be checked"); assert(!button().disabled);
 });
 

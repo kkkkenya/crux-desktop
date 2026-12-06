@@ -7,6 +7,7 @@ export interface ClaudeCodeStatus {
 	minimumVersion: string;
 }
 
-// --permission-prompts none was added in 2.1.259. This is not an official
+// --permission-prompts none was added in 2.1.259; --thinking-display (the tutor's thinking,
+// shown as summaries) is in 2.1.330, the version it was checked on. This is not an official
 // minimum-version/stability contract for claudecode/toolUseId; admission fails closed.
-export const CLAUDE_CODE_MINIMUM_VERSION = "2.1.259";
+export const CLAUDE_CODE_MINIMUM_VERSION = "2.1.330";

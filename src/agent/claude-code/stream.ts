@@ -98,6 +98,10 @@ export function toClaudeArgs(input: ClaudeArgsInput): string[] {
 		input.model,
 		"--effort",
 		input.effort,
+		// Newer models send empty thinking unless summaries are asked for, so the
+		// session showed no thinking at all (2026-12-06, Opus via Claude Code).
+		"--thinking-display",
+		"summarized",
 		"--system-prompt-file",
 		input.systemPromptFile,
 		"--tools",

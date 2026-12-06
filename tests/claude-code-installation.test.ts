@@ -9,14 +9,14 @@ const options = { cwd: "/fake/work", env: { NODE_ENV: "test" as const, ANTHROPIC
 
 test("missing installation does not execute a command", async () => {
 	assert.deepEqual(await inspectClaudeInstallation(() => null, async () => { throw new Error("must not run"); }), {
-		state: "not-found", version: null, minimumVersion: "2.1.259",
+		state: "not-found", version: null, minimumVersion: "2.1.330",
 	});
 });
 
 for (const [output, state, version] of [
-	["2.1.258 (Claude Code)\n", "update-required", "2.1.258"],
-	["2.1.259 (Claude Code)", "meets-minimum", "2.1.259"],
-	["2.1.310 (Claude Code)", "meets-minimum", "2.1.310"],
+	["2.1.329 (Claude Code)\n", "update-required", "2.1.329"],
+	["2.1.330 (Claude Code)", "meets-minimum", "2.1.330"],
+	["2.1.310 (Claude Code)", "update-required", "2.1.310"],
 	["2.2.0", "meets-minimum", "2.2.0"],
 	["2.0.999", "update-required", "2.0.999"],
 	["3.0.0", "meets-minimum", "3.0.0"],
@@ -25,15 +25,15 @@ for (const [output, state, version] of [
 	["99999999999999999999999999.1.1", "version-unchecked", null],
 ] as const) test(`installation version output ${JSON.stringify(output)} gives ${state}`, async () => {
 	const status = await inspectClaudeInstallation(() => binary, async (path) => { assert.equal(path, binary); return output; });
-	assert.deepEqual(status, { state, version, minimumVersion: "2.1.259" });
+	assert.deepEqual(status, { state, version, minimumVersion: "2.1.330" });
 });
 
 test("probe failures expose neither raw errors nor binary paths", async () => {
 	const status = await inspectClaudeInstallation(() => binary, async () => { throw new Error("timeout /private/path secret-token"); });
-	assert.deepEqual(status, { state: "version-unchecked", version: null, minimumVersion: "2.1.259" });
+	assert.deepEqual(status, { state: "version-unchecked", version: null, minimumVersion: "2.1.330" });
 });
 
-for (const output of ["2.1.258", "garbage", null]) test(`launcher refuses ${output ?? "failed"} version check before model work`, async () => {
+for (const output of ["2.1.329", "garbage", null]) test(`launcher refuses ${output ?? "failed"} version check before model work`, async () => {
 	const launch = createClaudeLauncher({ findBinary: () => binary,
 		readVersion: async () => { if (output === null) throw new Error("failed probe"); return output; },
 		spawnProcess: (() => { assert.fail("must not start model work"); }) as typeof spawn,
@@ -44,7 +44,7 @@ for (const output of ["2.1.258", "garbage", null]) test(`launcher refuses ${outp
 test("launcher uses the verified executable directly and preserves model args and native env", async () => {
 	const child = {} as ChildProcessWithoutNullStreams;
 	let calls = 0;
-	const launch = createClaudeLauncher({ findBinary: () => binary, readVersion: async () => "2.1.310 (Claude Code)",
+	const launch = createClaudeLauncher({ findBinary: () => binary, readVersion: async () => "2.1.330 (Claude Code)",
 		spawnProcess: ((path: string, args: string[], opts: unknown) => {
 			calls++;
 			assert.equal(path, binary);
@@ -60,7 +60,7 @@ test("launcher uses the verified executable directly and preserves model args an
 test("aborting during a version check prevents model process creation", async () => {
 	const controller = new AbortController();
 	const launch = createClaudeLauncher({ findBinary: () => binary,
-		readVersion: async () => { controller.abort(); return "2.1.310"; },
+		readVersion: async () => { controller.abort(); return "2.1.330"; },
 		spawnProcess: (() => { assert.fail("must not start after abort"); }) as typeof spawn,
 	});
 	await assert.rejects(launch([], { ...options, signal: controller.signal }) as Promise<unknown>, /aborted/);

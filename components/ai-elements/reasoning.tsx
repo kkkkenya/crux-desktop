@@ -25,7 +25,7 @@ import { Streamdown } from "streamdown";
 
 import { transformMathDelimiters } from "@/src/core";
 import { streamdownPlugins, streamdownRemend } from "./message";
-import { mdComponents } from "@/components/md-blocks";
+import { mdComponents, sourceLinksToTags, sourceLinkTags } from "@/components/md-blocks";
 import { Shimmer } from "./shimmer";
 
 interface ReasoningContextValue {
@@ -129,7 +129,7 @@ export type ReasoningTriggerProps = ComponentProps<
   getThinkingMessage?: (isStreaming: boolean) => ReactNode;
 };
 
-/* The settled label (owner round, 2026-10-05): static "Agent's thinking" —
+/* The settled label (owner round, 2026-10-05): static "Tutor's thinking" (renamed from "Agent's thinking", owner 2026-12-06) —
    the duration was live-turn state that died on remount anyway ("thought
    for a few seconds"), bookkeeping for information we knowingly lose. The
    label pairs with the user's collapsed "Your thinking" rows — one
@@ -138,7 +138,7 @@ const defaultGetThinkingMessage = (isStreaming: boolean) => {
   if (isStreaming) {
     return <Shimmer duration={1}>Thinking...</Shimmer>;
   }
-  return <p>AGENT’S THINKING</p>;
+  return <p>TUTOR’S THINKING</p>;
 };
 
 export const ReasoningTrigger = memo(
@@ -209,8 +209,8 @@ export const ReasoningContent = memo(
       )}
       {...props}
     >
-      <Streamdown components={mdComponents} plugins={streamdownPlugins} remend={streamdownRemend}>
-        {transformMathDelimiters(children)}
+      <Streamdown components={mdComponents} plugins={streamdownPlugins} remend={streamdownRemend} allowedTags={sourceLinkTags}>
+        {sourceLinksToTags(transformMathDelimiters(children))}
       </Streamdown>
     </CollapsibleContent>
   )
