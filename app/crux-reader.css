@@ -104,3 +104,6 @@ body:has(#crux-reading > .crux-mini) .crux-pdf-dock { display: none; }
 body:has([data-testid="session-context"]) .crux-pdfview { right: 380px; }
 body:has([data-testid="session-context"]):has([data-testid="crux-notes"]) .crux-pdfview { right: 720px; }
 @media (prefers-reduced-motion: reduce) { .crux-context-on { animation: none; } }
+.crux-image-page { display: block; max-width: none; margin: 8px auto; border-radius: 6px; box-shadow: var(--crux-shadow); }
+.crux-source-link { display: inline; padding: 0 2px; border: 0; border-radius: 4px; background: rgba(242, 194, 0, 0.14); color: inherit; font: inherit; text-decoration: underline; text-decoration-color: rgba(242, 194, 0, 0.8); text-underline-offset: 2px; cursor: pointer; }
+.crux-source-link:hover { background: rgba(242, 194, 0, 0.28); }

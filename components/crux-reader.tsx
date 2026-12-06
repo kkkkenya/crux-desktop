@@ -22,7 +22,7 @@ import { INSERT_TEXT_EVENT } from "@/components/path-input";
 
 // ---------------------------------------------------------------- open tabs (kept on this computer)
 
-export interface ReaderTab { path: string; name: string; kind: "pdf" | "html"; page: number }
+export interface ReaderTab { path: string; name: string; kind: "pdf" | "html" | "image"; page: number }
 interface ReaderState { tabs: ReaderTab[]; active: string | null; expanded: boolean; jump: number }
 
 const KEY = "crux:open-files";
@@ -36,7 +36,7 @@ function load(): void {
 	loaded = true;
 	try {
 		const tabs = (JSON.parse(localStorage.getItem(KEY) || "[]") as ReaderTab[])
-			.filter((t) => t && typeof t.path === "string" && (t.kind === "pdf" || t.kind === "html")).slice(0, MAX_TABS);
+			.filter((t) => t && typeof t.path === "string" && (t.kind === "pdf" || t.kind === "html" || t.kind === "image")).slice(0, MAX_TABS);
 		state = { ...state, tabs, active: tabs[0]?.path ?? null };
 	} catch { /* storage blocked: start with no tabs */ }
 }
@@ -72,9 +72,9 @@ export function askText(text: string, tab: Pick<ReaderTab, "name" | "kind" | "pa
 }
 
 /** Open a saved Hub file in Crux's viewer, at a page for PDFs. */
-export function openInCrux(file: { path: string; name?: string; page?: number | null }): void {
+export function openInCrux(file: { path: string; name?: string; page?: number | null; kind?: ReaderTab["kind"] }): void {
 	load();
-	const kind: ReaderTab["kind"] = /\.html?$/i.test(file.path) ? "html" : "pdf";
+	const kind: ReaderTab["kind"] = file.kind ?? (/\.html?$/i.test(file.path) ? "html" : /\.(?:jpe?g|png|webp)$/i.test(file.path) ? "image" : "pdf");
 	const before = state.tabs.find((t) => t.path === file.path);
 	const tab: ReaderTab = { path: file.path, name: file.name || file.path.split(/[\\/]/).pop() || "File", kind, page: file.page && file.page > 0 ? file.page : before?.page ?? 1 };
 	const tabs = withOpened(state.tabs, tab);
@@ -96,7 +96,7 @@ const setPage = (path: string, page: number) => {
 
 type Pdf = typeof import("pdfjs-dist");
 type PdfDoc = Awaited<ReturnType<Pdf["getDocument"]>["promise"]>;
-type Loaded = { kind: "pdf"; doc: PdfDoc; ratio: number } | { kind: "html"; html: string; safe: boolean };
+type Loaded = { kind: "pdf"; doc: PdfDoc; ratio: number } | { kind: "html"; html: string; safe: boolean } | { kind: "image"; url: string };
 
 let pdfjs: Promise<Pdf> | null = null;
 function pdfLib(): Promise<Pdf> {
@@ -122,11 +122,24 @@ function openProblem(err: Error | undefined): string {
 	return "This file could not be opened. Try again, or open it in your PDF app.";
 }
 const docs = new Map<string, Promise<Loaded>>();
-export function loadDoc(bridge: CruxBridge, path: string): Promise<Loaded> {
+/** A file the app's own server hands out (a session's original PDF or photo, /api/chats/:id/documents/:n/original). */
+async function fetchDoc(path: string): Promise<Loaded> {
+	const res = await fetch(path, { cache: "no-store" });
+	if (!res.ok) throw Object.assign(new Error("missing pdf"), { name: "MissingPDFException" });
+	const type = res.headers.get("content-type") ?? "";
+	if (type.startsWith("image/")) return { kind: "image", url: URL.createObjectURL(await res.blob()) };
+	const lib = await pdfLib();
+	const doc = await lib.getDocument({ data: new Uint8Array(await res.arrayBuffer()) }).promise;
+	const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+	return { kind: "pdf", doc, ratio: first.height / first.width };
+}
+export function loadDoc(bridge: CruxBridge | undefined, path: string): Promise<Loaded> {
 	let p = docs.get(path);
 	if (!p) {
 		p = (async (): Promise<Loaded> => {
-			const reply = await bridge.bytes!(path);
+			if (path.startsWith("/api/")) return fetchDoc(path);
+			if (!bridge?.bytes) throw new Error("This file opens in the Crux desktop app.");
+			const reply = await bridge.bytes(path);
 			if (!reply.ok) throw new Error(reply.error);
 			const { bytes, kind, safe } = reply.value;
 			if (kind === "html") return { kind, html: new TextDecoder().decode(bytes), safe };
@@ -142,7 +155,7 @@ export function loadDoc(bridge: CruxBridge, path: string): Promise<Loaded> {
 function dropDoc(path: string): void {
 	const p = docs.get(path);
 	docs.delete(path);
-	void p?.then((d) => { if (d.kind === "pdf") void d.doc.loadingTask.destroy(); }).catch(() => {});
+	void p?.then((d) => { if (d.kind === "pdf") void d.doc.loadingTask.destroy(); else if (d.kind === "image") URL.revokeObjectURL(d.url); }).catch(() => {});
 }
 const texts = new WeakMap<PdfDoc, Map<number, string>>();
 async function pageText(doc: PdfDoc, n: number): Promise<string> {
@@ -228,7 +241,7 @@ function Page({ doc, n, width, ratio, onSeen, hit }: { doc: PdfDoc; n: number; w
 
 // ---------------------------------------------------------------- the full viewer
 
-function PdfReader({ doc, ratio, tab }: { doc: PdfDoc; ratio: number; tab: ReaderTab }) {
+function PdfReader({ doc, ratio, tab, lookFor }: { doc: PdfDoc; ratio: number; tab: ReaderTab; lookFor?: string }) {
 	const [at, setAt] = useState(tab.page || 1);
 	const [zoom, setZoom] = useState(1);
 	const [fit, setFit] = useState(0);
@@ -249,6 +262,21 @@ function PdfReader({ doc, ratio, tab }: { doc: PdfDoc; ratio: number; tab: Reade
 		if (fit && !jumped.current) { jumped.current = true; requestAnimationFrame(() => go(Math.min(tab.page || 1, doc.numPages))); }
 	}, [fit, doc, tab.page, go]);
 	useEffect(() => { setPage(tab.path, at); }, [at, tab.path]);
+	// Opened for a passage (the context sidebar): the first page whose text has it, marked like a search.
+	useEffect(() => {
+		const q = (lookFor ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+		if (!fit || !q) return;
+		let gone = false;
+		void (async () => {
+			// from the cited page on (a cited page that has the words wins), wrapping round to the start
+			const start = Math.min(Math.max(tab.page || 1, 1), doc.numPages);
+			for (let i = 0; i < doc.numPages && !gone; i++) {
+				const n = ((start - 1 + i) % doc.numPages) + 1;
+				try { if ((await pageText(doc, n)).includes(q)) { if (!gone) { setFound({ q, page: n }); requestAnimationFrame(() => go(n)); } return; } } catch { /* skipped */ }
+			}
+		})();
+		return () => { gone = true; };
+	}, [fit, lookFor, doc, go, tab.page]);
 	useEffect(() => {
 		const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); findBox.current?.focus(); findBox.current?.select(); } };
 		document.addEventListener("keydown", key, true);
@@ -301,6 +329,40 @@ function HtmlReader({ html, tab }: { html: string; tab: ReaderTab }) {
 	);
 }
 
+function ImageReader({ url, tab }: { url: string; tab: Pick<ReaderTab, "name"> }) {
+	const [zoom, setZoom] = useState(1);
+	return (
+		<>
+			<div className="crux-pdf-tools">
+				<button type="button" className="crux-iconbtn" aria-label="Smaller" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}><MinusIcon /></button>
+				<button type="button" className="crux-iconbtn" aria-label="Larger" onClick={() => setZoom((z) => Math.min(4, z + 0.25))}><PlusIcon /></button>
+			</div>
+			<div className="crux-pdf-scroll">
+				{/* eslint-disable-next-line @next/next/no-img-element -- a local photo from a blob URL */}
+				<img src={url} alt={shortName(tab.name)} className="crux-image-page" style={{ width: `${Math.round(zoom * 100)}%` }} />
+			</div>
+		</>
+	);
+}
+
+/** One file shown inside another panel (the context sidebar): the same readers as the viewer's tabs, at a page or a passage. */
+export function SourceView({ path, name, page, lookFor }: { path: string; name: string; page?: number | null; lookFor?: string }) {
+	const [doc, setDoc] = useState<Loaded | null>(null);
+	const [problem, setProblem] = useState("");
+	useEffect(() => {
+		let gone = false;
+		setDoc(null); setProblem("");
+		loadDoc(cruxBridge(), path).then((d) => { if (!gone) setDoc(d); }).catch((err: Error) => { if (!gone) setProblem(openProblem(err)); });
+		return () => { gone = true; };
+	}, [path]);
+	if (problem) return <div className="crux-pdf-scroll"><p role="alert" className="crux-pdf-note">{problem}</p></div>;
+	if (!doc) return <div className="crux-pdf-scroll"><div className="crux-pdf-loading"><div className="crux-skeleton" /><p>Opening…</p></div></div>;
+	if (doc.kind === "image") return <ImageReader url={doc.url} tab={{ name }} />;
+	if (doc.kind === "html") return <div className="crux-pdf-scroll"><p className="crux-pdf-note">Open this page in the viewer.</p></div>;
+	const tab: ReaderTab = { path, name, kind: "pdf", page: page && page > 0 ? Math.min(page, doc.doc.numPages) : 1 };
+	return <PdfReader key={`${path}:${tab.page}:${lookFor ?? ""}`} doc={doc.doc} ratio={doc.ratio} tab={tab} lookFor={lookFor} />;
+}
+
 function Reader({ bridge, tab }: { bridge: CruxBridge; tab: ReaderTab }) {
 	const [doc, setDoc] = useState<Loaded | null>(null);
 	const [problem, setProblem] = useState("");
@@ -312,6 +374,7 @@ function Reader({ bridge, tab }: { bridge: CruxBridge; tab: ReaderTab }) {
 	}, [bridge, tab.path]);
 	if (problem) return <div className="crux-pdf-scroll"><p role="alert" className="crux-pdf-note">{problem}</p></div>;
 	if (!doc) return <div className="crux-pdf-scroll"><div className="crux-pdf-loading"><div className="crux-skeleton" /><p>Opening{tab.kind === "pdf" && tab.page > 1 ? ` at page ${tab.page}` : ""}…</p></div></div>;
+	if (doc.kind === "image") return <ImageReader url={doc.url} tab={tab} />;
 	if (doc.kind === "html") {
 		if (!doc.safe) {
 			return (
@@ -332,6 +395,7 @@ function Mini({ bridge, tabs, tab }: { bridge: CruxBridge; tabs: ReaderTab[]; ta
 	const box = useRef<HTMLButtonElement>(null);
 	const [info, setInfo] = useState<{ pages: number } | null>(null);
 	const [html, setHtml] = useState<string | null>(null);
+	const [image, setImage] = useState<string | null>(null);
 	const [problem, setProblem] = useState("");
 	const [turn, setTurn] = useState<"" | "next" | "prev">("");
 	const page = tab.page || 1;
@@ -341,6 +405,8 @@ function Mini({ bridge, tabs, tab }: { bridge: CruxBridge; tabs: ReaderTab[]; ta
 		setProblem("");
 		loadDoc(bridge, tab.path).then(async (d) => {
 			if (gone) return;
+			if (d.kind === "image") { setHtml(null); setInfo(null); setImage(d.url); return; }
+			setImage(null);
 			if (d.kind === "html") { setHtml(d.safe ? d.html : null); setInfo(null); return; }
 			setHtml(null);
 			setInfo({ pages: d.doc.numPages });
@@ -365,7 +431,7 @@ function Mini({ bridge, tabs, tab }: { bridge: CruxBridge; tabs: ReaderTab[]; ta
 				<button type="button" className="crux-iconbtn" aria-label={`Close ${shortName(tab.name)}`} onClick={() => closeTab(tab.path)}><XIcon /></button>
 			</div>
 			<button type="button" ref={box} className={`crux-mini-page ${turn}`} key={`${tab.path}:${page}`} onClick={() => activate(tab.path)} aria-label={tab.kind === "pdf" ? `Continue reading at page ${page}` : "Continue reading"}>
-				{tab.kind === "pdf" ? <canvas ref={canvas} /> : html ? <iframe title="" tabIndex={-1} aria-hidden sandbox="" srcDoc={html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")} className="crux-mini-html" /> : null}
+				{tab.kind === "pdf" ? <canvas ref={canvas} /> : image ? <img src={image} alt="" className="crux-mini-html" /> : html ? <iframe title="" tabIndex={-1} aria-hidden sandbox="" srcDoc={html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")} className="crux-mini-html" /> : null}
 				{problem && <span className="crux-mini-problem">{problem}</span>}
 				<span className="crux-mini-go"><FileTextIcon aria-hidden /> Continue reading</span>
 			</button>

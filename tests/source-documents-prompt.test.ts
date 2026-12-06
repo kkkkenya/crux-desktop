@@ -59,8 +59,8 @@ describe("sourceDocumentsSegment", () => {
 	it("lists every document's name and staged path with the curriculum contract", () => {
 		const segment = sourceDocumentsSegment(DOCS)!;
 		assert.match(segment, /## Session source documents/);
-		assert.ok(segment.includes("- paper.md — read it at `/tmp/lh-data/graph/materials/src_abc123.md`"));
-		assert.ok(segment.includes("- lecture.pdf — read it at `/tmp/lh-data/graph/materials/src_def456.md`"));
+		assert.ok(segment.includes("1. paper.md — read it at `/tmp/lh-data/graph/materials/src_abc123.md`"));
+		assert.ok(segment.includes("2. lecture.pdf — read it at `/tmp/lh-data/graph/materials/src_def456.md`"));
 		assert.match(segment, /Read the material before anything else/);
 		assert.match(segment, /probe/i);
 		assert.match(segment, /curriculum/i);

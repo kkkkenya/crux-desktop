@@ -15,10 +15,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileTextIcon, LibraryIcon, LocateFixedIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { docLabel, findReference, locate, splitBlocks, tutorText, type Block, type DocRef, type Place } from "@/lib/document-refs";
-import { openInCrux } from "@/components/crux-reader";
+import { docLabel, findReference, locate, parseSourceLink, splitBlocks, tutorText, type Block, type DocRef, type Place } from "@/lib/document-refs";
+import { openInCrux, SourceView } from "@/components/crux-reader";
 
-export interface ContextDoc { index: number; name: string; title: string; available: boolean; original?: string }
+export interface ContextDoc { index: number; name: string; title: string; available: boolean; original?: "pdf" | "image" }
 
 const openKey = (chatId: string) => `crux:context:${chatId}`;
 function readChoice(chatId: string): "open" | "closed" | null {
@@ -82,6 +82,31 @@ export function useSessionContext(chatId: string, hasDocuments: boolean, message
 		}, 500);
 		return () => window.clearTimeout(t);
 	}, [messages, docs]);
+
+	// The tutor's own links ("Figure Q2 in your CAT 2" → #source=3&page=1&find=Figure Q2): a click opens that file there.
+	useEffect(() => {
+		if (!docs?.length) return;
+		const follow = (href: string) => {
+			const ref = parseSourceLink(href, docs.length);
+			if (!ref) return false;
+			handled.current = `link:${Date.now()}`;
+			setTarget((t0) => ({ doc: ref.doc, ref, tick: (t0?.tick ?? 0) + 1 }));
+			setOpenState(true);
+			choice.current = "open";
+			writeChoice(chatId, "open");
+			setFresh(false);
+			return true;
+		};
+		const fromChat = (e: Event) => { follow(String((e as CustomEvent<string>).detail ?? "")); };
+		// a plain link elsewhere (question cards drawn without the chat's markdown)
+		const click = (e: MouseEvent) => {
+			const a = (e.target as Element | null)?.closest?.("a[href^='#source=']");
+			if (a && follow(a.getAttribute("href") ?? "")) { e.preventDefault(); e.stopPropagation(); }
+		};
+		window.addEventListener("crux:source-link", fromChat);
+		document.addEventListener("click", click, true);
+		return () => { window.removeEventListener("crux:source-link", fromChat); document.removeEventListener("click", click, true); };
+	}, [docs, chatId]);
 
 	const show = useCallback((doc: number) => setTarget((t0) => ({ doc, ref: null, tick: (t0?.tick ?? 0) + 1 })), []);
 	return { docs, open, setOpen, fresh, target, show };
@@ -155,10 +180,17 @@ export function SessionContextPanel({ chatId, docs, target, onShow, onClose }: {
 	const text = doc ? texts[doc.index] : undefined;
 	const blocks = useMemo(() => (typeof text === "string" ? splitBlocks(text) : []), [text]);
 	const place = useMemo(() => (target?.ref && blocks.length ? locate(blocks, target.ref) : null), [target, blocks]);
+	const [asText, setAsText] = useState(false);
+	useEffect(() => { setAsText(false); }, [current, target?.tick]);
+	const showOriginal = Boolean(doc?.original) && !asText;
+	const originalUrl = doc ? `/api/chats/${chatId}/documents/${doc.index}/original` : "";
+	// Where to open the original: the cited page, else the page the matched passage sits on; in a PDF, also the words to find.
+	const page = target?.ref && target.doc === current ? (target.ref.locator.page ?? (place ? blocks[place.block]?.page : null) ?? null) : null;
+	const lookFor = target?.ref && target.doc === current ? (target.ref.locator.find ?? target.ref.locator.quotes[0] ?? (target.ref.locator.labels[0]?.startsWith("figure") ? target.ref.locator.labels[0] : undefined)) : undefined;
 	const where = place ? whereText(blocks, place) : "";
 	return (
 		<aside data-testid="session-context" aria-label="Your documents"
-			className="lh-no-drag flex h-dvh w-[380px] shrink-0 flex-col border-l border-border bg-card/80 backdrop-blur-md">
+			className="lh-no-drag flex h-dvh w-[440px] shrink-0 flex-col border-l border-border bg-card/80 backdrop-blur-md">
 			<header className="flex h-15 shrink-0 items-center gap-2 border-b border-border px-3">
 				<LibraryIcon className="size-4 text-primary" aria-hidden />
 				<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your documents</span>
@@ -186,19 +218,29 @@ export function SessionContextPanel({ chatId, docs, target, onShow, onClose }: {
 			)}
 			{doc && (
 				<div className="flex shrink-0 items-center gap-2 px-4 pt-2 text-xs text-muted-foreground" role="status">
-					{target?.ref && target.doc === current
+					{target?.ref && target.doc === current && showOriginal
+						? <><LocateFixedIcon className="size-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 truncate">The tutor means {[page ? `p. ${page}` : "", lookFor ? `“${lookFor}”` : ""].filter(Boolean).join(", ") || "this file"}</span></>
+						: target?.ref && target.doc === current
 						? place ? <><LocateFixedIcon className="size-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 truncate">The tutor means {where}</span></>
 							: <span>The tutor mentioned this document</span>
 						: <span className="min-w-0 truncate">{doc.name}</span>}
 					<div className="flex-1" />
 					{doc.original && (
-						<button type="button" className="shrink-0 cursor-pointer underline" onClick={() => openInCrux({ path: doc.original!, name: doc.name, page: target?.ref?.locator.page ?? null })}>Original</button>
+						<>
+							<button type="button" className="shrink-0 cursor-pointer underline" onClick={() => setAsText(!asText)}>{asText ? "File" : "Text"}</button>
+							<button type="button" className="shrink-0 cursor-pointer underline" onClick={() => openInCrux({ path: originalUrl, name: doc.name, page, kind: doc.original })}>Open in viewer</button>
+						</>
 					)}
 				</div>
 			)}
-			{doc && typeof text === "object" && <p role="alert" className="p-4 text-sm text-destructive">{text.error}</p>}
-			{doc && text === undefined && doc.available && <p className="p-4 text-sm text-muted-foreground">Opening…</p>}
-			{doc && typeof text === "string" && <DocText blocks={blocks} place={place} refKey={`${current}:${target?.tick ?? 0}`} />}
+			{doc && !showOriginal && typeof text === "object" && <p role="alert" className="p-4 text-sm text-destructive">{text.error}</p>}
+			{doc && !showOriginal && text === undefined && doc.available && <p className="p-4 text-sm text-muted-foreground">Opening…</p>}
+			{doc && showOriginal && (
+				<div className="crux-context-file flex min-h-0 flex-1 flex-col" data-testid="context-original">
+					<SourceView key={`${originalUrl}:${target?.tick ?? 0}`} path={originalUrl} name={doc.name} page={page} lookFor={lookFor} />
+				</div>
+			)}
+			{doc && !showOriginal && typeof text === "string" && <DocText blocks={blocks} place={place} refKey={`${current}:${target?.tick ?? 0}`} />}
 		</aside>
 	);
 }

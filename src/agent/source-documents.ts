@@ -20,7 +20,7 @@ import type { SourceDocumentRef } from "../core/contracts.ts";
  * (the ordinary goal-described session — nothing is appended). */
 export function sourceDocumentsSegment(documents: readonly SourceDocumentRef[] | undefined): string | null {
 	if (!documents || documents.length === 0) return null;
-	const lines = documents.map((doc) => `- ${doc.name} — read it at \`${doc.path}\``);
+	const lines = documents.map((doc, i) => `${i + 1}. ${doc.name} — read it at \`${doc.path}\``);
 	return [
 		"## Session source documents",
 		"",
@@ -33,6 +33,7 @@ export function sourceDocumentsSegment(documents: readonly SourceDocumentRef[] |
 		"- **Probe their understanding of the document's topics**, exactly as the probe doctrine demands: strands come from the document, and the map locates their edge within them.",
 		"- **Plan and teach through the document's content** in the document's own order when it has one, adapting pace and depth to what probing revealed.",
 		"- **Reference the document directly.** Whenever a step, formula, definition or worked example comes from it, say where: the document's name and its page, section or heading (for example \"EMM 302 notes, p. 14, Shear force\"). Quote a short line when the exact wording matters, so the learner can find the place in their own copy.",
+		"- **Link every reference to the document.** The learner sees their files beside the lesson, and a link opens the file at that place. Write it as a markdown link whose target is `#source=<number>&page=<page>&find=<words>`, with the document's number from the list above, the page (the `[p. N]` marker; leave `page` out when the text has none) and a few exact words from that spot, such as a figure caption or heading. For example: `[Figure Q2 in your CAT 2](#source=3&page=1&find=Figure%20Q2)`. Use links in your messages and in question text alike; never invent a page.",
 		"- Stay honest to the text: teach what the document says, and say so plainly when their questions reach beyond it.",
 	].join("\n");
 }

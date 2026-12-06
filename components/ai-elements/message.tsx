@@ -33,7 +33,7 @@ import {
   Streamdown,
   type PluginConfig,
 } from "streamdown";
-import { mdComponents } from "@/components/md-blocks";
+import { mdComponents, sourceLinksToTags, sourceLinkTags } from "@/components/md-blocks";
 import { escapeTableMathPipes, healOverescapedCommands, repairLatex, repairMathForDisplay, transformMathDelimiters } from "@/src/core";
 import { mergeCasesFences } from "@/lib/code/cases";
 
@@ -376,7 +376,7 @@ export const MessageResponse = memo(
     // legacy spans are left for a later render when their closer arrives.
     const content =
       typeof children === "string"
-        ? transformMathDelimiters(escapeTableMathPipes(healOverescapedCommands(mergeCasesFences(children))))
+        ? sourceLinksToTags(transformMathDelimiters(escapeTableMathPipes(healOverescapedCommands(mergeCasesFences(children)))))
         : children;
 
     return (
@@ -388,6 +388,7 @@ export const MessageResponse = memo(
           className
         )}
         components={mdComponents}
+        allowedTags={sourceLinkTags}
         plugins={streamdownPlugins}
         remend={streamdownRemend}
         {...props}

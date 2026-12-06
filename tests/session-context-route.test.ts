@@ -26,6 +26,8 @@ before(async () => {
 	fs.mkdirSync(materials, { recursive: true });
 	fs.writeFileSync(path.join(materials, "src_a-1.md"), "# EMM 301 CAT 2, Question two\n\nThe crank DC is turning at 50 rev/min.");
 	fs.writeFileSync(path.join(TMP_DATA, "secret.md"), "outside the materials folder");
+	fs.mkdirSync(path.join(materials, "originals"), { recursive: true });
+	fs.writeFileSync(path.join(materials, "originals", "CAT 2.pdf"), "%PDF-1.4 stand-in");
 	const record = chatStore.createChat("EMM 301", undefined, [
 		// a record copied from another computer: its absolute path names that computer's data folder
 		{ sourceId: "src_a", name: "EMM 301 CAT 2 (typed).md", path: String.raw`C:\Users\someone\AppData\Roaming\Crux\data\graph\materials\src_a-1.md`, originalPath: String.raw`C:\Crux\Hub\EMM 301\CAT 2.pdf` },
@@ -44,7 +46,8 @@ describe("GET /api/chats/:id/documents", () => {
 		const { documents } = (await res.json()) as { documents: { index: number; name: string; title: string; available: boolean; original?: string }[] };
 		assert.deepEqual(documents.map((d) => [d.index, d.available]), [[0, true], [1, false], [2, false]]);
 		assert.equal(documents[0]!.title, "EMM 301 CAT 2, Question two");
-		assert.equal(documents[0]!.original, String.raw`C:\Crux\Hub\EMM 301\CAT 2.pdf`);
+		assert.equal(documents[0]!.original, "pdf");
+		assert.equal(documents[1]!.original, undefined);
 		assert.ok(!JSON.stringify(documents).includes("someone"), "the converted copy's path stays on the server");
 	});
 	it("404 for an unknown chat", async () => {
@@ -68,5 +71,16 @@ describe("GET /api/chats/:id/documents/:index", () => {
 		assert.equal((await get("1")).status, 404);
 		assert.equal((await get("9")).status, 404);
 		assert.equal((await get("../0")).status, 404);
+	});
+});
+
+describe("GET /api/chats/:id/documents/:index/original", () => {
+	it("serves the kept PDF from materials/originals, and 404s a document without one", async () => {
+		const ORIGINAL = (await import("../app/api/chats/[id]/documents/[index]/original/route.ts")).GET;
+		const got = await ORIGINAL(req, { params: Promise.resolve({ id: chatId, index: "0" }) });
+		assert.equal(got.status, 200);
+		assert.equal(got.headers.get("content-type"), "application/pdf");
+		assert.match(Buffer.from(await got.arrayBuffer()).toString(), /%PDF/);
+		assert.equal((await ORIGINAL(req, { params: Promise.resolve({ id: chatId, index: "1" }) })).status, 404);
 	});
 });

@@ -27,6 +27,8 @@ export {
 	stageSessionDocuments,
 	startDocumentExtraction,
 	readSessionDocument,
+	readSessionOriginal,
+	originalKind,
 	type StagedDocument,
 } from "./session-documents.ts";
 export * from "./commit-positions.ts";

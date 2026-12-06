@@ -144,3 +144,19 @@ describe("where in it", () => {
 		assert.equal(locate(paged, { locator: locatorOf("see p. 9"), signature: [] }), null);
 	});
 });
+
+describe("the tutor's own links", async () => {
+	const { parseSourceLink } = await import("../lib/document-refs.ts");
+	it("#source=3&page=1&find=Figure%20Q2 opens document 3 at page 1, finding the caption", () => {
+		const ref = parseSourceLink("#source=3&page=1&find=Figure%20Q2", 4)!;
+		assert.equal(ref.doc, 2);
+		assert.equal(ref.locator.page, 1);
+		assert.equal(ref.locator.find, "Figure Q2");
+	});
+	it("without a page, or with a document past the list, or another link", () => {
+		assert.equal(parseSourceLink("#source=1&find=Tangential%20velocity", 4)!.locator.page, undefined);
+		assert.equal(parseSourceLink("#source=5", 4), null);
+		assert.equal(parseSourceLink("#source=0", 4), null);
+		assert.equal(parseSourceLink("https://example.com/#source=1", 4), null);
+	});
+});

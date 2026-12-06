@@ -87,9 +87,10 @@ export interface SourceDocumentRef {
 	/** Absolute path of the converted Markdown material under the data
 	 *  dir — what the prompt points the read tool at. */
 	path: string;
-	/** The original file (a PDF or a Crux solution page), when the record
-	 *  keeps it: the context sidebar offers it in Crux's viewer beside the
-	 *  converted text. Optional; most records carry only the text. */
+	/** The file the text was read from (a PDF or a photo), copied to
+	 *  data/graph/materials/originals: the context sidebar shows it in
+	 *  Crux's viewer, figures and all. Optional; older records carry only
+	 *  the text. */
 	originalPath?: string;
 }
 

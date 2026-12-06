@@ -108,3 +108,23 @@ export function readSessionDocument(doc: Pick<SourceDocumentRef, "path">): strin
 		return null;
 	}
 }
+
+const ORIGINAL_TYPES: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+
+/** Whether a document keeps an original the sidebar can show (a PDF or a photo). */
+export function originalKind(doc: Pick<SourceDocumentRef, "originalPath">): "pdf" | "image" | null {
+	const ext = /\.([a-z0-9]+)$/i.exec(String(doc.originalPath || ""))?.[1]?.toLowerCase() ?? "";
+	return ext === "pdf" ? "pdf" : ORIGINAL_TYPES[ext] ? "image" : null;
+}
+
+/** A session document's original file, from data/graph/materials/originals by file name only. Null when none. */
+export function readSessionOriginal(doc: Pick<SourceDocumentRef, "originalPath">): { bytes: Buffer; type: string } | null {
+	const base = path.basename(String(doc.originalPath || "").replace(/\\/g, "/"));
+	const ext = /\.([a-z0-9]+)$/i.exec(base)?.[1]?.toLowerCase() ?? "";
+	if (!ORIGINAL_TYPES[ext] || base.startsWith(".")) return null;
+	try {
+		return { bytes: fs.readFileSync(path.join(PATHS.materials, "originals", base)), type: ORIGINAL_TYPES[ext]! };
+	} catch {
+		return null;
+	}
+}

@@ -22,6 +22,8 @@ export interface RefDoc {
 
 export interface Locator {
 	page?: number;
+	/** Words to find on the page (from the tutor's own link). */
+	find?: string;
 	/** Quoted words in the message ("Tangential velocity"). */
 	quotes: string[];
 	/** "question two", "q2", "figure q2": normalized, as they would read in the text. */
@@ -303,4 +305,23 @@ export function locate(blocks: readonly Block[], ref: Pick<DocRef, "locator" | "
 		if (i >= 0) return { block: i, mark: l };
 	}
 	return null;
+}
+
+// ---------------------------------------------------------------- the tutor's own links
+
+/**
+ * "#source=3&page=1&find=Figure%20Q2" → a reference to document 3 (1-based, as the prompt lists them) at page 1,
+ * looking for "Figure Q2". The tutor writes these as markdown links (src/agent/source-documents.ts); anything else,
+ * or a number past the session's documents, is not one.
+ */
+export function parseSourceLink(href: string, count: number): DocRef | null {
+	const m = /^#source=(\d{1,3})(?:&(.*))?$/.exec(String(href || "").trim());
+	if (!m) return null;
+	const n = Number(m[1]);
+	if (n < 1 || n > count) return null;
+	const params = new URLSearchParams(m[2] ?? "");
+	const page = Number(params.get("page"));
+	const find = (params.get("find") ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+	const locator: Locator = { quotes: find ? [plain(find)] : [], labels: [], ...(page > 0 ? { page: Math.floor(page) } : {}), ...(find ? { find } : {}) };
+	return { doc: n - 1, locator, signature: find ? signatureOf(find) : [] };
 }

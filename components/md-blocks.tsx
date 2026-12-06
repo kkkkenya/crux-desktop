@@ -475,10 +475,29 @@ export function MarkdownStrong(props: ComponentProps<"strong"> & ExtraProps) {
 	);
 }
 
+/** The tutor's link to the session's own file ("Figure Q2 in your CAT 2" → #source=3&page=1&find=Figure Q2): a button
+ *  that opens the file in the context sidebar (components/session-context.tsx). sourceLinkTags() makes these tags. */
+function SourceLink({ href, children }: { href?: string; children?: ReactNode }) {
+	return (
+		<button type="button" data-source-link={href} className="crux-source-link"
+			onClick={() => window.dispatchEvent(new CustomEvent("crux:source-link", { detail: href ?? "" }))}>
+			{children}
+		</button>
+	);
+}
+
 export const mdComponents = {
 	code: MarkdownCode,
 	table: MarkdownTable,
 	span: MathDisplay,
 	strong: MarkdownStrong,
 	blockquote: MarkdownBlockquote,
+	"source-link": SourceLink,
 };
+export const sourceLinkTags = { "source-link": ["href"] };
+
+/** Markdown links to "#source=..." become <source-link> tags, so they open the file in Crux instead of the
+ *  browser's link prompt. Other links are left as they are. */
+export function sourceLinksToTags(markdown: string): string {
+	return markdown.replace(/\[([^\]\n]{1,200})\]\((#source=[^)\s"<>]{1,300})\)/g, (_m, text: string, href: string) => `<source-link href="${href.replace(/&/g, "&amp;")}">${text}</source-link>`);
+}
