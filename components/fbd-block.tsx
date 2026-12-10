@@ -160,7 +160,7 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 						return (
 							<div key={c.key} className="flex items-center gap-2">
 							<label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
-								<span className="w-24 shrink-0 truncate">{c.label}</span>
+								<span className="w-24 shrink-0 break-words leading-tight">{c.label}</span>
 								<input
 									type="range"
 									className="min-w-0 flex-1 accent-[var(--primary)]"
