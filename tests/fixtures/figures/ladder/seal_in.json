@@ -1,0 +1,50 @@
+{
+  "source": "start/stop seal-in: Start NO parallel with Y, in series with Stop NC",
+  "spec": {
+    "kind": "ladder",
+    "rungs": [
+      {
+        "contacts": [
+          {
+            "any": [
+              {
+                "name": "Start"
+              },
+              {
+                "name": "Y"
+              }
+            ]
+          },
+          {
+            "name": "Stop",
+            "nc": true
+          }
+        ],
+        "coil": "Y"
+      }
+    ],
+    "inputs": {
+      "Start": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "Stop": [
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  },
+  "expect": {
+    "Y_0": 0,
+    "Y_1": 1,
+    "Y_2": 1,
+    "Y_3": 0,
+    "Y_4": 0
+  }
+}

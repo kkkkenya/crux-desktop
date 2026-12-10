@@ -1,0 +1,21 @@
+{
+  "source": "Vs = sqrt(2W/(rho S CLmax)), VA = Vs sqrt(n)",
+  "spec": {
+    "kind": "flight",
+    "plot": "vn",
+    "W": 50000,
+    "S": 30,
+    "CLmax": 1.5,
+    "CLmin": -0.8,
+    "n_pos": 3.8,
+    "n_neg": -1.5,
+    "Vc": 120,
+    "Vd": 150,
+    "rho": 1.225
+  },
+  "expect": {
+    "Vs": 42.591770999995994,
+    "VA": 83.02664654363187
+  },
+  "tol": 0.002
+}

@@ -1,0 +1,45 @@
+{
+  "source": "node 3 has no path to ground",
+  "spec": {
+    "kind": "netlist",
+    "elements": [
+      {
+        "id": "V1",
+        "type": "V",
+        "n": [
+          "1",
+          "0"
+        ],
+        "value": 10
+      },
+      {
+        "id": "R1",
+        "type": "R",
+        "n": [
+          "1",
+          "0"
+        ],
+        "value": 4
+      },
+      {
+        "id": "C1",
+        "type": "C",
+        "n": [
+          "3",
+          "4"
+        ],
+        "value": 0.000001
+      },
+      {
+        "id": "R2",
+        "type": "R",
+        "n": [
+          "4",
+          "3"
+        ],
+        "value": 5
+      }
+    ]
+  },
+  "error": "floating|no (dc )?path"
+}

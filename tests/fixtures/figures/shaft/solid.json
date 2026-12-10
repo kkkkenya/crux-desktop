@@ -1,0 +1,15 @@
+{
+  "source": "hand: J=pi d^4/32, tau=Tr/J, phi=TL/GJ",
+  "spec": {
+    "kind": "shaft",
+    "length": 1.5,
+    "d": 50,
+    "T": 1200,
+    "G": 80
+  },
+  "expect": {
+    "tau": 48.892,
+    "phi": 0.036669,
+    "phi_deg": 2.101
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "source": "s^3+2s^2+3s+K stable for 0<K<6",
+  "spec": {
+    "kind": "control",
+    "G": {
+      "num": [
+        1
+      ],
+      "den": [
+        1,
+        2,
+        3,
+        0
+      ]
+    },
+    "plot": "routh"
+  },
+  "expect": {
+    "K_max": 6,
+    "K_min": 0
+  }
+}

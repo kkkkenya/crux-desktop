@@ -1,0 +1,27 @@
+{
+  "source": "20/60 then 25/75: train value 9",
+  "spec": {
+    "kind": "gears",
+    "train": [
+      {
+        "T": 20
+      },
+      {
+        "T": 60,
+        "shaft": "B"
+      },
+      {
+        "T": 25,
+        "shaft": "B"
+      },
+      {
+        "T": 75
+      }
+    ],
+    "N_in": 1500
+  },
+  "expect": {
+    "ratio": 9,
+    "N_out": 166.66666666666666
+  }
+}

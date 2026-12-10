@@ -1,0 +1,35 @@
+{
+  "source": "square traverse with 0.05 m too much on the east leg: closing error 0.05, 1 in 8001",
+  "spec": {
+    "kind": "survey",
+    "type": "traverse",
+    "start": {
+      "E": 1000,
+      "N": 1000
+    },
+    "legs": [
+      {
+        "bearing": 0,
+        "length": 100
+      },
+      {
+        "bearing": 90,
+        "length": 100.05
+      },
+      {
+        "bearing": 180,
+        "length": 100
+      },
+      {
+        "bearing": 270,
+        "length": 100
+      }
+    ],
+    "closed": true,
+    "correction": "bowditch"
+  },
+  "expect": {
+    "closing_error": 0.05,
+    "precision": 8001
+  }
+}

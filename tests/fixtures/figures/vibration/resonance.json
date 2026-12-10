@@ -1,0 +1,14 @@
+{
+  "source": "MF at r = 1 is 1/(2 zeta)",
+  "spec": {
+    "kind": "vibration",
+    "m": 10,
+    "k": 4000,
+    "c": 40,
+    "F0": 50,
+    "w": 20
+  },
+  "expect": {
+    "MF": 5
+  }
+}

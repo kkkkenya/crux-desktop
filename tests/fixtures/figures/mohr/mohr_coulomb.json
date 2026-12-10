@@ -1,0 +1,16 @@
+{
+  "source": "s1f = s3 tan^2(45+phi/2) + 2c tan(45+phi/2); failure plane 45+phi/2",
+  "spec": {
+    "kind": "mohr",
+    "envelope": {
+      "c": 10,
+      "phi": 30
+    },
+    "s3": 100,
+    "unit": "kPa"
+  },
+  "expect": {
+    "s1f": 334.6410161513773,
+    "fail_angle": 60
+  }
+}

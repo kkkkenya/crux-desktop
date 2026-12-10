@@ -1,0 +1,17 @@
+{
+  "source": "R 300, deflection 40 deg, PI at 1250: T = R tan(D/2), L = R D",
+  "spec": {
+    "kind": "survey",
+    "type": "curve",
+    "R": 300,
+    "deflection": 40,
+    "chainage_PI": 1250,
+    "interval": 20
+  },
+  "expect": {
+    "T": 109.1910702798607,
+    "Lc": 209.43951023931953,
+    "ch_T1": 1140.8089297201393,
+    "ch_T2": 1350.248439959459
+  }
+}

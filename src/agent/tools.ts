@@ -28,6 +28,7 @@ import { solutionTool } from "./tools/solution.ts";
 import { cruxDesktopConnected } from "./crux-bridge.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { runCodeTool } from "./tools/run-code.ts";
+import { figureSpecTool } from "./tools/figure-spec.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import { figureProblems } from "./subagents/headless.ts";
 import type { GraphStore } from "../core/ports.ts";
@@ -333,6 +334,7 @@ export function createProberTools(
 				find: findTool,
 				grep: grepTool,
 				run_code: runCodeTool,
+				figure_spec: figureSpecTool,
 				// Crux: the Study Hub's notes and past papers, desktop app only.
 				...(cruxDesktopConnected() ? hubTools : {}),
 				// Job dispatch in the probe phase (owner ruling, 2026-09-20):
@@ -467,6 +469,7 @@ export function createTeacherTools(
 			find: findTool,
 			grep: grepTool,
 			run_code: runCodeTool,
+			figure_spec: figureSpecTool,
 			// Crux: the Study Hub's notes and past papers, desktop app only.
 			...(cruxDesktopConnected() ? hubTools : {}),
 			// Crux: a marking scheme as one HTML page with SVG free body diagrams (teacher only).

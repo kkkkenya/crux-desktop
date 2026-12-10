@@ -1,0 +1,31 @@
+{
+  "source": "IL for the middle reaction of two equal spans is 1 over the support",
+  "spec": {
+    "kind": "influence",
+    "beam": {
+      "length": 12,
+      "supports": [
+        {
+          "x": 0,
+          "type": "pin"
+        },
+        {
+          "x": 6,
+          "type": "roller"
+        },
+        {
+          "x": 12,
+          "type": "roller"
+        }
+      ]
+    },
+    "quantity": "R_B",
+    "points": {
+      "B": 6
+    }
+  },
+  "expect": {
+    "il_B": 1,
+    "max_value": 1
+  }
+}

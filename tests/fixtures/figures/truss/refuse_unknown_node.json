@@ -1,0 +1,26 @@
+{
+  "source": "member to a node that is not defined",
+  "spec": {
+    "kind": "truss",
+    "nodes": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        4,
+        0
+      ]
+    },
+    "members": [
+      "AB",
+      "BZ"
+    ],
+    "supports": {
+      "A": "pin",
+      "B": "roller"
+    },
+    "loads": []
+  },
+  "error": "Z"
+}

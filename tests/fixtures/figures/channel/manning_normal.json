@@ -1,0 +1,20 @@
+{
+  "source": "Manning normal depth, rect b 4 m, n 0.015, S0 0.001, Q 8 (Newton solution)",
+  "spec": {
+    "kind": "channel",
+    "section": {
+      "type": "rect",
+      "b": 4
+    },
+    "Q": 8,
+    "n": 0.015,
+    "S0": 0.001,
+    "show": [
+      "normal"
+    ]
+  },
+  "expect": {
+    "yn": 1.1640074298726157
+  },
+  "tol": 0.002
+}

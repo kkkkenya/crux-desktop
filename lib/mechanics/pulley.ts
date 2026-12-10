@@ -1,3 +1,4 @@
+import type { KindDef } from "./registry.ts";
 import { Scene, rad, sig, tipLabel } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -239,3 +240,15 @@ export function applyPulley(s: PulleySpec, key: string, v: number): PulleySpec {
 	if (key === "mu") return { ...s, mu_s: v, mu_k: s.mu_k !== undefined ? Math.min(s.mu_k, v) : undefined };
 	return s;
 }
+
+export const pulleyDef: KindDef<PulleySpec> = {
+	kind: "pulley",
+	parse: parsePulley,
+	solve: solvePulley,
+	draw: drawPulley,
+	controls: pulleyControls,
+	apply: applyPulley,
+	summary: "pulley: Atwood machine, table block-and-pulley, and two-cable tension",
+	valueNames: ["T", "a", "a_signed", "f", "N", "W", "T1", "T2", "sigma", "fos", "breakingScale"],
+	topics: ["pulley", "Atwood machine", "tension", "connected masses", "cables"],
+};

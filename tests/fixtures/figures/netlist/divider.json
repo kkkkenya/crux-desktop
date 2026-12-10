@@ -1,0 +1,40 @@
+{
+  "source": "10 V across 4 + 6 ohm: V2 = 6 V, I = 1 A",
+  "spec": {
+    "kind": "netlist",
+    "elements": [
+      {
+        "id": "V1",
+        "type": "V",
+        "n": [
+          "1",
+          "0"
+        ],
+        "value": 10
+      },
+      {
+        "id": "R1",
+        "type": "R",
+        "n": [
+          "1",
+          "2"
+        ],
+        "value": 4
+      },
+      {
+        "id": "R2",
+        "type": "R",
+        "n": [
+          "2",
+          "0"
+        ],
+        "value": 6
+      }
+    ]
+  },
+  "expect": {
+    "V_2": 6,
+    "I_R1": 1,
+    "P_R2": 6
+  }
+}

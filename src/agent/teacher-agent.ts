@@ -19,6 +19,7 @@ import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
 import { createReadTool, readTool } from "./tools/read.ts";
+import { figureGuidesSegment } from "./tools/figure-spec.ts";
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import type { SourceDocumentRef } from "../core/contracts.ts";
 import { sourceDocumentsSegment } from "./source-documents.ts";
@@ -131,6 +132,10 @@ export interface AgentBuildOptions {
 	 *  curriculum. Practice never gets it: practice sessions draw from the
 	 *  graph, which the document's background import already feeds. */
 	sourceDocuments?: readonly SourceDocumentRef[];
+	/** The session's unit, code and title (e.g. "EMM 302 Strength of Materials"):
+	 *  when present, prober, teacher, and practice prompts get the figure guides
+	 *  for the built kinds that unit uses appended (tools/figure-spec.ts). */
+	unit?: string;
 	/** Native conversation identity: the existing persisted chat id, reused
 	 * across reconstructed prober, teacher, and practice Agents.
 	 * Debug: when set AND LH_PROVIDER_EVENTS=1, raw provider stream events
@@ -195,11 +200,13 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const composedPrompt = opts.promptSwitches
 		? composeInstructions(kind, opts.promptSwitches)
 		: composedInstructions[kind]!;
-	// The document-sourced segment rides the same trailing-append seam as
-	// the narration rule (static prefix first, per-session state last).
+	// The document-sourced and unit-figure segments ride the same trailing-append
+	// seam as the narration rule (static prefix first, per-session state last).
 	const documentSegment = kind === "practice" ? null : sourceDocumentsSegment(opts.sourceDocuments);
 	const withDocuments = documentSegment ? `${composedPrompt}\n\n---\n\n${documentSegment}` : composedPrompt;
-	const systemPrompt = narrationGuard ? `${withDocuments}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : withDocuments;
+	const figuresSegment = figureGuidesSegment(opts.unit);
+	const withFigures = figuresSegment ? `${withDocuments}\n\n---\n\n${figuresSegment}` : withDocuments;
+	const systemPrompt = narrationGuard ? `${withFigures}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : withFigures;
 	// Debug recorder (owner, 2026-10-04): raw provider events when
 	// LH_PROVIDER_EVENTS=1 and the caller handed a chatId; undefined is
 	// the normal no-observer path (tests, env-off).

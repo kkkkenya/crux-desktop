@@ -1,0 +1,9 @@
+{
+  "source": "length must be positive",
+  "spec": {
+    "kind": "beam",
+    "length": -2,
+    "loads": []
+  },
+  "error": "length.*greater than 0"
+}

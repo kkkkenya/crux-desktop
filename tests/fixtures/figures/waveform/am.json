@@ -1,0 +1,16 @@
+{
+  "source": "AM, m 0.5: Pt = Pc (1 + m^2/2)",
+  "spec": {
+    "kind": "waveform",
+    "modulation": {
+      "type": "AM",
+      "m": 0.5,
+      "fc": 10000,
+      "fm": 1000
+    }
+  },
+  "expect": {
+    "P_ratio": 1.125,
+    "BW": 2000
+  }
+}

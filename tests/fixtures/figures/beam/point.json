@@ -1,0 +1,20 @@
+{
+  "source": "hand: 10 kN at 2 m on 6 m, Ay=10*4/6, M=Ay*2",
+  "spec": {
+    "kind": "beam",
+    "length": 6,
+    "loads": [
+      {
+        "type": "point",
+        "x": 2,
+        "value": 10
+      }
+    ]
+  },
+  "expect": {
+    "Ay": 6.6667,
+    "By": 3.3333,
+    "Mmax": 13.333,
+    "Mmax_x": 2
+  }
+}

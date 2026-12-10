@@ -1,0 +1,19 @@
+{
+  "source": "more zeros than poles",
+  "spec": {
+    "kind": "control",
+    "G": {
+      "num": [
+        1,
+        0,
+        0
+      ],
+      "den": [
+        1,
+        1
+      ]
+    },
+    "plot": "step"
+  },
+  "error": "improper|more zeros than poles"
+}

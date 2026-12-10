@@ -1,0 +1,58 @@
+{
+  "source": "equilibrium: sum Fx = -10, sum Fy = 30",
+  "spec": {
+    "kind": "frame",
+    "unit": "m",
+    "force_unit": "kN",
+    "nodes": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        0,
+        4
+      ],
+      "C": [
+        6,
+        4
+      ],
+      "D": [
+        6,
+        0
+      ]
+    },
+    "members": [
+      {
+        "from": "A",
+        "to": "B"
+      },
+      {
+        "from": "B",
+        "to": "C"
+      },
+      {
+        "from": "C",
+        "to": "D"
+      }
+    ],
+    "supports": {
+      "A": "fixed",
+      "D": "fixed"
+    },
+    "loads": [
+      {
+        "node": "B",
+        "Fx": 10
+      },
+      {
+        "member": "BC",
+        "type": "udl",
+        "w": 5
+      }
+    ]
+  },
+  "expect": {
+    "DI": 3
+  }
+}

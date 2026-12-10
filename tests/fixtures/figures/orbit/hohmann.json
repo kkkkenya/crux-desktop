@@ -1,0 +1,19 @@
+{
+  "source": "Hohmann LEO to GEO, mu = 398600 km3/s2",
+  "spec": {
+    "kind": "orbit",
+    "body": "earth",
+    "transfer": {
+      "type": "hohmann",
+      "r1": 6678,
+      "r2": 42164
+    }
+  },
+  "expect": {
+    "dv1": 2.4257676839718543,
+    "dv2": 1.466837902378274,
+    "dv_total": 3.892605586350128,
+    "t_transfer": 18990.062362568817
+  },
+  "tol": 0.002
+}

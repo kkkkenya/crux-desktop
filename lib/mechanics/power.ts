@@ -2,6 +2,7 @@
  * Electrical figure `power`: the power triangle. Any two of P, Q, S, pf give the rest; "correct_to" adds the capacitor
  * that lifts the power factor, with the corrected triangle dashed.
  */
+import type { KindDef } from "./registry.ts";
 import { Scene, deg, rad, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -119,7 +120,7 @@ export function drawPower(s: PowerSpec, sol: Solution, theme: Theme, id: string)
 	const Qc = sol.values.Qc;
 	const corrected = Qc !== undefined && Qc > 0;
 	const Q2 = corrected ? sol.values.Q_new! : 0;
-	const k = Math.min(300 / Math.max(t.P, 1e-9), 230 / Math.max(t.Q, 1e-9));
+	const k = Math.min(260 / Math.max(t.P, 1e-9), 230 / Math.max(t.Q, 1e-9));
 	const x0 = 110;
 	const y0 = sgn === 1 ? 270 : 90;
 	const xp = x0 + t.P * k;
@@ -148,8 +149,8 @@ export function drawPower(s: PowerSpec, sol: Solution, theme: Theme, id: string)
 	// the angle
 	if (t.Q * k > 4 && t.P * k > 4) sc.arc(x0, y0, Math.min(36, t.P * k * 0.4), 0, sgn * t.phi, "curve");
 	sc.text(x0 - 10, y0 - sgn * 2, `φ = ${sig(t.phi)}°`, { anchor: "end" });
-	sc.text(x0 - 10, y0 + sgn * 17, `pf ${sig(t.pf)} ${s.leading ? "leading" : "lagging"}`, { anchor: "end", small: true });
-	if (corrected) sc.text(x0 - 10, y0 + sgn * 34, `dashed: pf ${s.correct_to}`, { anchor: "end", small: true, accent: true });
+	sc.text((x0 + xp) / 2, y0 + sgn * 37, `pf ${sig(t.pf)} ${s.leading ? "leading" : "lagging"}`, { small: true });
+	if (corrected) sc.text((x0 + xp) / 2, y0 + sgn * 55, `dashed: pf ${s.correct_to}`, { small: true, accent: true });
 	return sc.finish(theme, id);
 }
 
@@ -169,3 +170,15 @@ export function applyPower(s: PowerSpec, key: string, v: number): PowerSpec {
 	}
 	return s;
 }
+
+export const powerDef: KindDef<PowerSpec> = {
+	kind: "power",
+	parse: parsePower,
+	solve: solvePower,
+	draw: drawPower,
+	controls: powerControls,
+	apply: applyPower,
+	summary: "power: AC power triangle (P, Q, S, pf) with optional power factor correction",
+	valueNames: ["P", "Q", "S", "pf", "angle_deg", "Qc", "Q_new", "S_new"],
+	topics: ["power triangle", "power factor", "reactive power", "apparent power", "AC power"],
+};

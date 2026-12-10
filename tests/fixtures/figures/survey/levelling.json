@@ -1,0 +1,29 @@
+{
+  "source": "rise and fall: BM 100.000, BS 1.500, IS 1.100, FS 0.900 then BS 1.600, FS 2.000",
+  "spec": {
+    "kind": "survey",
+    "type": "levelling",
+    "method": "rise_fall",
+    "start_rl": 100,
+    "readings": [
+      {
+        "bs": 1.5
+      },
+      {
+        "is": 1.1
+      },
+      {
+        "fs": 0.9,
+        "bs": 1.6
+      },
+      {
+        "fs": 2
+      }
+    ]
+  },
+  "expect": {
+    "RL_1": 100.4,
+    "RL_2": 100.6,
+    "RL_3": 100.2
+  }
+}

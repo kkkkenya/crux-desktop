@@ -1,0 +1,22 @@
+{
+  "source": "5 kg at 0.1 m, 0 deg; 3 kg at 0.1 m, 90 deg: balancing mr 0.5831 at 210.96 deg",
+  "spec": {
+    "kind": "balance",
+    "masses": [
+      {
+        "m": 5,
+        "r": 0.1,
+        "angle": 0
+      },
+      {
+        "m": 3,
+        "r": 0.1,
+        "angle": 90
+      }
+    ]
+  },
+  "expect": {
+    "mr_A": 0.58309518948453,
+    "angle_A": 210.96375653207352
+  }
+}

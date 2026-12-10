@@ -1,0 +1,30 @@
+{
+  "source": "IL for R_A is 1 - x/L",
+  "spec": {
+    "kind": "influence",
+    "beam": {
+      "length": 10,
+      "supports": [
+        {
+          "x": 0,
+          "type": "pin"
+        },
+        {
+          "x": 10,
+          "type": "roller"
+        }
+      ]
+    },
+    "quantity": "R_A",
+    "points": {
+      "C": 5,
+      "D": 2
+    }
+  },
+  "expect": {
+    "il_C": 0.5,
+    "il_D": 0.8,
+    "max_value": 1,
+    "max_at": 0
+  }
+}

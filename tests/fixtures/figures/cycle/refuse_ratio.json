@@ -1,0 +1,12 @@
+{
+  "source": "compression ratio must exceed 1",
+  "spec": {
+    "kind": "cycle",
+    "type": "otto",
+    "r": 0.8,
+    "T1": 300,
+    "P1": 100,
+    "q_in": 1800
+  },
+  "error": "\"r\""
+}

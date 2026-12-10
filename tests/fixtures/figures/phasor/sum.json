@@ -1,0 +1,25 @@
+{
+  "source": "hand: 10 cos(-30), 10 sin(-30)",
+  "spec": {
+    "kind": "phasor",
+    "phasors": [
+      {
+        "label": "I1",
+        "mag": 10,
+        "angle": -30,
+        "unit": "A"
+      },
+      {
+        "label": "I2",
+        "mag": 5,
+        "angle": 90,
+        "unit": "A"
+      }
+    ]
+  },
+  "expect": {
+    "I1_re": 8.6603,
+    "I1_im": -5,
+    "I2_im": 5
+  }
+}

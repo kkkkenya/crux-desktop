@@ -1,0 +1,14 @@
+{
+  "source": "hand: 3-4-5 triangle",
+  "spec": {
+    "kind": "power",
+    "P": 8,
+    "Q": 6,
+    "unit": "kW"
+  },
+  "expect": {
+    "S": 10,
+    "pf": 0.8,
+    "angle_deg": 36.87
+  }
+}

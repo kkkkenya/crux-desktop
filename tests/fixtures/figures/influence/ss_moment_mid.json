@@ -1,0 +1,25 @@
+{
+  "source": "IL for M at midspan of a 10 m simple span peaks at L/4",
+  "spec": {
+    "kind": "influence",
+    "beam": {
+      "length": 10,
+      "supports": [
+        {
+          "x": 0,
+          "type": "pin"
+        },
+        {
+          "x": 10,
+          "type": "roller"
+        }
+      ]
+    },
+    "quantity": "M",
+    "at": 5
+  },
+  "expect": {
+    "max_value": 2.5,
+    "max_at": 5
+  }
+}

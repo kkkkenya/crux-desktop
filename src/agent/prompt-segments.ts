@@ -47,6 +47,18 @@ function overrideFileFor(segmentPath: string): string {
 	return path.join(PROMPTS_OVERRIDE_DIR, ...segmentPath.split("/"));
 }
 
+/** Read one prompt file under src/agent/prompts/<rel>, or null if missing. */
+export function readPromptFile(rel: string): string | null {
+	const base = path.resolve(PROMPTS_DIR);
+	const file = path.resolve(base, rel);
+	if (!file.startsWith(base + path.sep)) return null;
+	try {
+		return fs.readFileSync(file, "utf-8");
+	} catch {
+		return null;
+	}
+}
+
 /** Read one override file, or null when absent/invalid — the composition
  *  side's reader (the store's readOverride is the same mirror layout,
  *  kept separate because the layers may not import each other). */

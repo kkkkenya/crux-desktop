@@ -1,3 +1,4 @@
+import type { KindDef } from "./registry.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -101,19 +102,22 @@ export function drawShaft(s: ShaftSpec, sol: Solution, theme: Theme, id: string)
 		sc.text(x, -h - 18 - (i % 2) * 20, `${t.label} = ${sig(Math.abs(t.T))} ${u}`, { accent: true });
 	});
 	const TR = sol.values.T_R as number;
-	if (Math.abs(TR) > 1e-12) {
+	const hasReaction = Math.abs(TR) > 1e-12;
+	if (hasReaction) {
 		const dir = TR >= 0 ? 1 : -1;
 		sc.doubleArrow(0, 0, dir * 64, 0);
 		sc.text(0, h + 26, `reaction T_A = ${sig(Math.abs(TR))} ${u}`, { anchor: "start", accent: true, small: true });
 	}
-	sc.text(S / 2, h + 26, s.di > 0 ? `do = ${sig(s.d)} mm, di = ${sig(s.di)} mm` : `d = ${sig(s.d)} mm`, { small: true });
-	sc.dim(0, h + 56, S, h + 56);
-	sc.text(S / 2, h + 72, `${sig(s.length)} ${s.unit}`, { small: true });
+	const dY = hasReaction ? h + 48 : h + 26;
+	sc.text(S / 2, dY, s.di > 0 ? `do = ${sig(s.d)} mm, di = ${sig(s.di)} mm` : `d = ${sig(s.d)} mm`, { small: true });
+	const dimY = dY + 24;
+	sc.dim(0, dimY, S, dimY);
+	sc.text(S / 2, dimY + 16, `${sig(s.length)} ${s.unit}`, { small: true });
 	// internal torque diagram under the shaft, same x axis
 	const segs = segments(s);
 	const tmax = Math.max(sol.values.Tmax as number, 1e-12);
 	const A = 34;
-	const y0 = h + 128;
+	const y0 = dimY + 16 + 26 + A + 14;
 	const pts: [number, number][] = [[0, y0]];
 	for (const g of segs) pts.push([X(g.x0), y0 - (g.T / tmax) * A], [X(g.x1), y0 - (g.T / tmax) * A]);
 	pts.push([S, y0]);
@@ -136,3 +140,15 @@ export function applyShaft(s: ShaftSpec, key: string, v: number): ShaftSpec {
 	if (key === "scale") return { ...s, torques: s.torques.map((t) => ({ ...t, T: t.T * v })) };
 	return s;
 }
+
+export const shaftDef: KindDef<ShaftSpec> = {
+	kind: "shaft",
+	parse: parseShaft,
+	solve: solveShaft,
+	draw: drawShaft,
+	controls: shaftControls,
+	apply: applyShaft,
+	summary: "shaft: circular shaft in torsion with internal torque diagram and twist",
+	valueNames: ["J", "tau", "Tmax", "T_R", "phi", "phi_deg", "fos", "breakingScale"],
+	topics: ["torsion", "shafts", "shear stress", "angle of twist", "polar moment"],
+};

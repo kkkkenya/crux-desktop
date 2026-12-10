@@ -1,0 +1,49 @@
+{
+  "source": "EMM 302 CAT 2 2026/27 marking scheme Q2 (couple clockwise)",
+  "spec": {
+    "kind": "beam",
+    "length": 10,
+    "unit": "m",
+    "force_unit": "kN",
+    "names": [
+      "A",
+      "F"
+    ],
+    "points": {
+      "B": 2,
+      "C": 3,
+      "D": 7,
+      "E": 8
+    },
+    "loads": [
+      {
+        "type": "point",
+        "x": 2,
+        "value": 50
+      },
+      {
+        "type": "udl",
+        "from": 3,
+        "to": 7,
+        "w": 30
+      },
+      {
+        "type": "moment",
+        "x": 8,
+        "value": -100
+      }
+    ],
+    "parts": true
+  },
+  "expect": {
+    "Ay": 90,
+    "Fy": 80,
+    "Mmax": 246.67,
+    "Mmax_x": 4.3333,
+    "part_R_A": 900,
+    "part_P": -400,
+    "part_w": -600,
+    "part_M": 100
+  },
+  "tol": 0.001
+}

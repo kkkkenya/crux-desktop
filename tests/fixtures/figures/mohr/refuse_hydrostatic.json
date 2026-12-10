@@ -1,0 +1,11 @@
+{
+  "source": "a hydrostatic state has no circle",
+  "spec": {
+    "kind": "mohr",
+    "sx": 50,
+    "sy": 50,
+    "txy": 0,
+    "unit": "MPa"
+  },
+  "error": "hydrostatic|same in every direction"
+}

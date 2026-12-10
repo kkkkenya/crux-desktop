@@ -1,0 +1,12 @@
+{
+  "source": "unknown symbol",
+  "spec": {
+    "kind": "logic",
+    "expr": "A & B ?",
+    "vars": [
+      "A",
+      "B"
+    ]
+  },
+  "error": "\\?"
+}

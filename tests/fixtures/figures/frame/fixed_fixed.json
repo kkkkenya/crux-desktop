@@ -1,0 +1,44 @@
+{
+  "source": "fixed-fixed UDL: ends -wL^2/12, reaction moment +30 at A",
+  "spec": {
+    "kind": "frame",
+    "unit": "m",
+    "force_unit": "kN",
+    "nodes": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        6,
+        0
+      ]
+    },
+    "members": [
+      {
+        "from": "A",
+        "to": "B"
+      }
+    ],
+    "supports": {
+      "A": "fixed",
+      "B": "fixed"
+    },
+    "loads": [
+      {
+        "member": "AB",
+        "type": "udl",
+        "w": 10
+      }
+    ]
+  },
+  "expect": {
+    "Ay": 30,
+    "By": 30,
+    "MA": 30,
+    "M_A": -30,
+    "M_B": -30,
+    "Mmax": -30,
+    "DI": 3
+  }
+}

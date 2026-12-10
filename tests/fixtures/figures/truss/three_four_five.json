@@ -1,0 +1,53 @@
+{
+  "source": "method of joints, 20 kN at the apex of a 3-4-5 truss",
+  "spec": {
+    "kind": "truss",
+    "unit": "m",
+    "force_unit": "kN",
+    "nodes": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        4,
+        0
+      ],
+      "C": [
+        8,
+        0
+      ],
+      "D": [
+        4,
+        3
+      ]
+    },
+    "members": [
+      "AB",
+      "BC",
+      "AD",
+      "BD",
+      "CD"
+    ],
+    "supports": {
+      "A": "pin",
+      "C": "roller"
+    },
+    "loads": [
+      {
+        "node": "D",
+        "Fy": -20
+      }
+    ]
+  },
+  "expect": {
+    "F_AD": -16.666666666666668,
+    "F_CD": -16.666666666666668,
+    "F_AB": 13.333333333333334,
+    "F_BC": 13.333333333333334,
+    "F_BD": 0,
+    "Ay": 10,
+    "Cy": 10,
+    "DI": 0
+  }
+}

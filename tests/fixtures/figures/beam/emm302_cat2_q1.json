@@ -1,0 +1,43 @@
+{
+  "source": "EMM 302 CAT 2 2026/27 marking scheme Q1 (overhang)",
+  "spec": {
+    "kind": "beam",
+    "length": 14,
+    "unit": "m",
+    "force_unit": "kN",
+    "a": 4,
+    "b": 14,
+    "names": [
+      "B",
+      "D"
+    ],
+    "points": {
+      "A": 0,
+      "C": 8
+    },
+    "loads": [
+      {
+        "type": "point",
+        "x": 0,
+        "value": 50
+      },
+      {
+        "type": "udl",
+        "from": 8,
+        "to": 14,
+        "w": 10
+      }
+    ],
+    "parts": true
+  },
+  "expect": {
+    "By": 88,
+    "Dy": 22,
+    "contra_1": 9.6,
+    "Mmax_pos": 24.2,
+    "part_R_B": 880,
+    "part_P": -700,
+    "part_w": -180
+  },
+  "tol": 0.001
+}

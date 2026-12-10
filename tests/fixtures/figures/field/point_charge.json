@@ -1,0 +1,24 @@
+{
+  "source": "1 nC at the origin, at 1 m: E = kq/r^2 = 8.988 N/C, V = kq/r",
+  "spec": {
+    "kind": "field",
+    "charges": [
+      {
+        "q": 1e-9,
+        "x": 0,
+        "y": 0
+      }
+    ],
+    "probe": [
+      {
+        "x": 1,
+        "y": 0
+      }
+    ]
+  },
+  "expect": {
+    "E_at_1": 8.98755,
+    "V_at_1": 8.98755
+  },
+  "tol": 0.001
+}

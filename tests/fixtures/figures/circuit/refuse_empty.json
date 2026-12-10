@@ -1,0 +1,14 @@
+{
+  "source": "empty series",
+  "spec": {
+    "kind": "circuit",
+    "source": {
+      "type": "dc",
+      "V": 12
+    },
+    "network": {
+      "series": []
+    }
+  },
+  "error": "series.*empty"
+}

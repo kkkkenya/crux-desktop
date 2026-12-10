@@ -1,0 +1,20 @@
+{
+  "source": "mod-6 up counter: 0..5 then 0",
+  "spec": {
+    "kind": "logic",
+    "seq": {
+      "ff": "JK",
+      "n": 3,
+      "type": "counter",
+      "mode": "up",
+      "mod": 6
+    },
+    "clock": 7
+  },
+  "expect": {
+    "state_0": 0,
+    "state_1": 1,
+    "state_5": 5,
+    "state_6": 0
+  }
+}

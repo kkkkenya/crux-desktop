@@ -1,0 +1,26 @@
+{
+  "source": "balanced delta, 400 V line, Z = 10 at 30 deg: I_ph 40, I_L 40 sqrt3",
+  "spec": {
+    "kind": "threephase",
+    "source": {
+      "V_line": 400,
+      "f": 50
+    },
+    "load": {
+      "connection": "delta",
+      "Z": [
+        {
+          "r": 8.660254037844387,
+          "x": 4.999999999999999
+        }
+      ]
+    }
+  },
+  "expect": {
+    "V_ph": 400,
+    "I_ph": 40,
+    "I_L": 69.28203230275508,
+    "P": 41569.219381653056
+  },
+  "tol": 0.002
+}

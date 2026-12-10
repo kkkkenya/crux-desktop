@@ -4,6 +4,7 @@
  * acceleration diagram from pole o.
  */
 import { dashedArrow, niceStep, styledLine, styledPath } from "./plot.ts";
+import type { KindDef } from "./registry.ts";
 import { Scene, deg, rad, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -954,3 +955,15 @@ export function applyMechanism(s: MechanismSpec, key: string, v: number): Mechan
 	}
 	return s;
 }
+
+export const mechanismDef: KindDef<MechanismSpec> = {
+	kind: "mechanism",
+	parse: parseMechanism,
+	solve: solveMechanism,
+	draw: drawMechanism,
+	controls: mechanismControls,
+	apply: applyMechanism,
+	summary: "mechanism: slider-crank and four-bar linkages with velocity/acceleration diagrams",
+	valueNames: ["vA", "vB", "vBA", "aA", "aB", "aBA", "omega", "omega_AB", "alpha_AB", "OB", "omega2", "omega3", "omega4", "alpha3", "alpha4", "mu"],
+	topics: ["mechanisms", "slider-crank", "four-bar linkage", "velocity diagram", "acceleration diagram"],
+};

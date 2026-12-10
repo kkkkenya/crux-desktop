@@ -1,0 +1,25 @@
+{
+  "source": "hand: x^2 on [0,2]",
+  "spec": {
+    "kind": "graph",
+    "x": {
+      "label": "x",
+      "min": 0,
+      "max": 2
+    },
+    "y": {
+      "label": "y"
+    },
+    "curves": [
+      {
+        "label": "y",
+        "expr": "x^2"
+      }
+    ]
+  },
+  "expect": {
+    "ymax": 4,
+    "x_at_ymax": 2,
+    "ymin": 0
+  }
+}

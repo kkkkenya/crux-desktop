@@ -1,0 +1,34 @@
+{
+  "source": "a = (3,4,0), b = (1,-2,2)",
+  "spec": {
+    "kind": "vector",
+    "vectors": {
+      "a": [
+        3,
+        4,
+        0
+      ],
+      "b": [
+        1,
+        -2,
+        2
+      ]
+    },
+    "show": [
+      "sum",
+      "dot",
+      "cross",
+      "projection"
+    ]
+  },
+  "expect": {
+    "mag_a": 5,
+    "mag_b": 3,
+    "dot": -5,
+    "cross_x": 8,
+    "cross_y": -6,
+    "cross_z": -10,
+    "angle": 109.47122063449069,
+    "proj_a_on_b": -1.6666666666666667
+  }
+}

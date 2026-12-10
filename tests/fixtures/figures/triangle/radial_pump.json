@@ -1,0 +1,22 @@
+{
+  "source": "radial entry (no inlet whirl): E = U2 Cw2, Cw2 = U2 - Cf2/tan(beta2), Cf2 = Q/(pi D2 b2)",
+  "spec": {
+    "kind": "triangle",
+    "machine": "centrifugal_pump",
+    "N": 1450,
+    "D1": 0.15,
+    "D2": 0.3,
+    "b1": 0.02,
+    "b2": 0.015,
+    "beta2": 25,
+    "Q": 0.05
+  },
+  "expect": {
+    "U2": 22.776546738526,
+    "Cf2": 3.53677651315323,
+    "Cw2": 15.191905029773235,
+    "E": 346.0191349578783,
+    "H": 35.27208307419758
+  },
+  "tol": 0.002
+}

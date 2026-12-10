@@ -1,0 +1,21 @@
+{
+  "source": "K/(s(s+2)): breakaway at s=-1 with K=1",
+  "spec": {
+    "kind": "control",
+    "G": {
+      "num": [
+        1
+      ],
+      "den": [
+        1,
+        2,
+        0
+      ]
+    },
+    "plot": "rootlocus"
+  },
+  "expect": {
+    "breakaway": -1,
+    "K_breakaway": 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "source": "hand: W=5*9.81, N=W cos30, F=0.3N, a=g(sin30-0.3cos30)",
+  "spec": {
+    "kind": "incline",
+    "angle": 30,
+    "mass": 5,
+    "mu_s": 0.4,
+    "mu_k": 0.3
+  },
+  "expect": {
+    "W": 49.05,
+    "N": 42.479,
+    "F": 12.744,
+    "Fmax": 16.991,
+    "a": 2.3563
+  }
+}

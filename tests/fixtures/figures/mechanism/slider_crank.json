@@ -1,0 +1,16 @@
+{
+  "source": "hand: omega=2pi*300/60, vA=r omega, vB=vA sin(t)(1+cos t/sqrt(n^2-sin^2 t)), n=4",
+  "spec": {
+    "kind": "mechanism",
+    "type": "slider_crank",
+    "r": 0.15,
+    "l": 0.6,
+    "theta": 45,
+    "rpm": 300
+  },
+  "expect": {
+    "omega": 31.416,
+    "vA": 4.7124,
+    "vB": 3.9306
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "source": "FM beta 5, fm 1 kHz: Carson BW = 2(beta+1) fm",
+  "spec": {
+    "kind": "waveform",
+    "modulation": {
+      "type": "FM",
+      "beta": 5,
+      "fc": 100000,
+      "fm": 1000
+    }
+  },
+  "expect": {
+    "BW": 12000
+  }
+}

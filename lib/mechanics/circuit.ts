@@ -8,6 +8,7 @@
  * rails. The same code runs along x (flow left to right) or along y (flow downward, used when the whole network is
  * one parallel group, so its branches are vertical columns between a top and a bottom rail).
  */
+import type { KindDef } from "./registry.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -468,4 +469,16 @@ export function applyCircuit(s: CircuitSpec, key: string, v: number): CircuitSpe
 	}
 	return s;
 }
+
+export const circuitDef: KindDef<CircuitSpec> = {
+	kind: "circuit",
+	parse: parseCircuit,
+	solve: solveCircuit,
+	draw: drawCircuit,
+	controls: circuitControls,
+	apply: applyCircuit,
+	summary: "circuit: series-parallel RLC schematic on DC or AC source with node shares",
+	valueNames: ["Z", "Z_angle", "I", "P", "pf", "V_*", "I_*", "X_*"],
+	topics: ["circuits", "Ohm's law", "Kirchhoff's laws", "impedance", "RLC networks"],
+};
 

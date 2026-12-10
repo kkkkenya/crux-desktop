@@ -1,0 +1,31 @@
+{
+  "source": "100 MVA generator x 0.2 pu faulted at its 11 kV terminals: 5 pu, 500 MVA, 26.24 kA",
+  "spec": {
+    "kind": "powersys",
+    "base": {
+      "S": 100
+    },
+    "buses": [
+      "1"
+    ],
+    "elements": [
+      {
+        "type": "gen",
+        "bus": "1",
+        "S": 100,
+        "kV": 11,
+        "x": 0.2
+      }
+    ],
+    "fault": {
+      "bus": "1",
+      "type": "3ph"
+    }
+  },
+  "expect": {
+    "If_pu": 5,
+    "S_fault": 500,
+    "If_kA": 26.243194054073896
+  },
+  "tol": 0.002
+}

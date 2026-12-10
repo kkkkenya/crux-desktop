@@ -1,0 +1,40 @@
+{
+  "source": "rung: A (NO) in series with B (NC) drives Y",
+  "spec": {
+    "kind": "ladder",
+    "rungs": [
+      {
+        "contacts": [
+          {
+            "name": "A"
+          },
+          {
+            "name": "B",
+            "nc": true
+          }
+        ],
+        "coil": "Y"
+      }
+    ],
+    "inputs": {
+      "A": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "B": [
+        0,
+        0,
+        1,
+        0
+      ]
+    }
+  },
+  "expect": {
+    "Y_0": 0,
+    "Y_1": 1,
+    "Y_2": 0,
+    "Y_3": 0
+  }
+}

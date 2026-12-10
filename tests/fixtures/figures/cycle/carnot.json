@@ -1,0 +1,12 @@
+{
+  "source": "1 - TL/TH",
+  "spec": {
+    "kind": "cycle",
+    "type": "carnot",
+    "TH": 600,
+    "TL": 300
+  },
+  "expect": {
+    "eta": 0.5
+  }
+}

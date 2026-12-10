@@ -1,0 +1,32 @@
+{
+  "source": "semi-log interpolation: D10 0.1, D60 1, D30 10^-0.6",
+  "spec": {
+    "kind": "soil",
+    "test": "grading",
+    "sieves": [
+      {
+        "mm": 10,
+        "passing": 100
+      },
+      {
+        "mm": 1,
+        "passing": 60
+      },
+      {
+        "mm": 0.1,
+        "passing": 10
+      },
+      {
+        "mm": 0.01,
+        "passing": 0
+      }
+    ]
+  },
+  "expect": {
+    "D10": 0.1,
+    "D60": 1,
+    "D30": 0.251188643150958,
+    "Cu": 10,
+    "Cc": 0.6309573444801932
+  }
+}

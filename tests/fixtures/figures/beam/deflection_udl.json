@@ -1,0 +1,23 @@
+{
+  "source": "SS UDL: 5wL^4/384EI at midspan, end slope wL^3/24EI",
+  "spec": {
+    "kind": "beam",
+    "length": 6,
+    "unit": "m",
+    "force_unit": "kN",
+    "EI": 10000,
+    "loads": [
+      {
+        "type": "udl",
+        "from": 0,
+        "to": 6,
+        "w": 10
+      }
+    ]
+  },
+  "expect": {
+    "dmax": 0.016875,
+    "dmax_x": 3,
+    "theta_A": 0.009
+  }
+}

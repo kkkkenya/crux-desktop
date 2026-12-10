@@ -1,0 +1,21 @@
+{
+  "source": "SS central point load: PL^3/48EI",
+  "spec": {
+    "kind": "beam",
+    "length": 6,
+    "unit": "m",
+    "force_unit": "kN",
+    "EI": 10000,
+    "loads": [
+      {
+        "type": "point",
+        "x": 3,
+        "value": 10
+      }
+    ]
+  },
+  "expect": {
+    "dmax": 0.0045,
+    "dmax_x": 3
+  }
+}

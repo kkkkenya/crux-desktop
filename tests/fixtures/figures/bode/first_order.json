@@ -1,0 +1,16 @@
+{
+  "source": "hand: 20 log10 10 = 20 dB, corner at the pole, -45 deg there",
+  "spec": {
+    "kind": "bode",
+    "gain": 10,
+    "poles": [
+      100
+    ],
+    "zeros": []
+  },
+  "expect": {
+    "dc_db": 20,
+    "f3db": 100,
+    "phase_f3db": -45
+  }
+}

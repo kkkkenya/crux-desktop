@@ -1,0 +1,32 @@
+{
+  "source": "hand: 4 + 6||3 = 6 ohm, I = 2 A, P = 24 W",
+  "spec": {
+    "kind": "circuit",
+    "source": {
+      "type": "dc",
+      "V": 12
+    },
+    "network": {
+      "series": [
+        {
+          "R": 4
+        },
+        {
+          "parallel": [
+            {
+              "R": 6
+            },
+            {
+              "R": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "Z": 6,
+    "I": 2,
+    "P": 24
+  }
+}

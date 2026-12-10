@@ -1,3 +1,4 @@
+import type { KindDef } from "./registry.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -807,3 +808,15 @@ export function applyBeam(s: BeamSpec, key: string, v: number): BeamSpec {
 	}
 	return s;
 }
+
+export const beamDef: KindDef<BeamSpec> = {
+	kind: "beam",
+	parse: parseBeam,
+	solve: solveBeam,
+	draw: drawBeam,
+	controls: beamControls,
+	apply: applyBeam,
+	summary: "beam: SFD and BMD, cuts, BMD in parts, reactions, bending stress",
+	valueNames: ["Ax", "Ay", "By", "MA", "Vmax", "Mmax", "Mmax_signed", "Mmax_x", "Mmax_pos", "Mmax_pos_x", "Mmax_neg", "Mmax_neg_x", "contra_*", "part_*", "V_cut", "M_cut", "sigma", "fos", "breakingScale"],
+	topics: ["shear force", "bending moment", "beams", "cantilever", "bending stress"],
+};

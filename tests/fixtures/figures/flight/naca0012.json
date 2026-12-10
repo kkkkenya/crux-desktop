@@ -1,0 +1,12 @@
+{
+  "source": "a symmetric aerofoil has zero-lift angle 0",
+  "spec": {
+    "kind": "flight",
+    "plot": "aerofoil",
+    "naca": "0012"
+  },
+  "expect": {
+    "alpha_L0": 0,
+    "camber": 0
+  }
+}

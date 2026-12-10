@@ -1,0 +1,9 @@
+{
+  "source": "angle must be under 90",
+  "spec": {
+    "kind": "incline",
+    "angle": 95,
+    "mass": 5
+  },
+  "error": "angle.*less than 90"
+}

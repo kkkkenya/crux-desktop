@@ -1,0 +1,18 @@
+{
+  "source": "T: flange 200x20 on web 20x180, parallel axis theorem",
+  "spec": {
+    "kind": "section",
+    "shape": "tee",
+    "bf": 200,
+    "tf": 20,
+    "tw": 20,
+    "hw": 180
+  },
+  "expect": {
+    "area": 7600,
+    "ybar": 142.6315789473684,
+    "Ixx": 28800701.754385963,
+    "Zxx": 502030.58103975526
+  },
+  "tol": 0.002
+}

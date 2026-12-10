@@ -3,6 +3,7 @@
  * has its own vertical scale (drawn to the same height, scale named in the legend and on the side axes), its first peak
  * marked, and the phase shift between the first two bracketed when they share a frequency.
  */
+import type { KindDef } from "./registry.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -83,7 +84,7 @@ const KLASS = ["body", "curve", "body", "curve"] as const;
 export function drawWaveform(s: WaveformSpec, sol: Solution, theme: Theme, id: string): Figure {
 	const sc = new Scene();
 	const x0 = 100;
-	const W = 410;
+	const W = 380;
 	const x1 = x0 + W;
 	const A = 80;
 	const base = 170;
@@ -164,7 +165,8 @@ export function drawWaveform(s: WaveformSpec, sol: Solution, theme: Theme, id: s
 			}
 		}
 	}
-	sc.text((x0 + x1) / 2, yAxis + 60, "each signal drawn to its own vertical scale; dots mark the first peak", { small: true });
+	sc.text((x0 + x1) / 2, yAxis + 60, "each signal drawn to its own vertical scale", { small: true });
+	sc.text((x0 + x1) / 2, yAxis + 78, "dots mark the first peak", { small: true });
 	void sol;
 	return sc.finish(theme, id);
 }
@@ -180,3 +182,15 @@ export function applyWaveform(s: WaveformSpec, key: string, v: number): Waveform
 	const i = s.signals.length > 1 ? 1 : 0;
 	return { ...s, signals: s.signals.map((g, k) => (k === i ? { ...g, phase: v } : g)) };
 }
+
+export const waveformDef: KindDef<WaveformSpec> = {
+	kind: "waveform",
+	parse: parseWaveform,
+	solve: solveWaveform,
+	draw: drawWaveform,
+	controls: waveformControls,
+	apply: applyWaveform,
+	summary: "waveform: sinusoidal AC waveforms on a time axis with rms, period, and phase",
+	valueNames: ["phase_deg", "*_rms", "*_T", "*_f", "*_peak", "*"],
+	topics: ["waveforms", "sinusoids", "AC signals", "phase shift", "rms"],
+};

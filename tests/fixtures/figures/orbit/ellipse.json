@@ -1,0 +1,14 @@
+{
+  "source": "rp 6678, e 0.1: a = rp/(1-e), T = 2 pi sqrt(a^3/mu)",
+  "spec": {
+    "kind": "orbit",
+    "body": "earth",
+    "rp": 6678,
+    "e": 0.1
+  },
+  "expect": {
+    "a": 7420,
+    "T": 6360.878191783677
+  },
+  "tol": 0.002
+}

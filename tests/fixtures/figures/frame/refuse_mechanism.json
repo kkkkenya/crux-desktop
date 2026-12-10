@@ -1,0 +1,44 @@
+{
+  "source": "pin, internal hinge, roller: a mechanism",
+  "spec": {
+    "kind": "frame",
+    "nodes": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        4,
+        0
+      ],
+      "C": [
+        8,
+        0
+      ]
+    },
+    "members": [
+      {
+        "from": "A",
+        "to": "B"
+      },
+      {
+        "from": "B",
+        "to": "C"
+      }
+    ],
+    "hinges": [
+      "B"
+    ],
+    "supports": {
+      "A": "pin",
+      "C": "roller"
+    },
+    "loads": [
+      {
+        "node": "B",
+        "Fy": -10
+      }
+    ]
+  },
+  "error": "can move"
+}

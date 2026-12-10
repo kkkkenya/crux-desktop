@@ -1,0 +1,56 @@
+{
+  "source": "same beam by Hardy Cross; must agree with stiffness",
+  "spec": {
+    "kind": "frame",
+    "unit": "m",
+    "force_unit": "kN",
+    "nodes": {
+      "A": [
+        0,
+        0
+      ],
+      "B": [
+        6,
+        0
+      ],
+      "C": [
+        12,
+        0
+      ]
+    },
+    "members": [
+      {
+        "from": "A",
+        "to": "B"
+      },
+      {
+        "from": "B",
+        "to": "C"
+      }
+    ],
+    "supports": {
+      "A": "pin",
+      "B": "roller",
+      "C": "roller"
+    },
+    "loads": [
+      {
+        "member": "AB",
+        "type": "udl",
+        "w": 10
+      },
+      {
+        "member": "BC",
+        "type": "udl",
+        "w": 10
+      }
+    ],
+    "method": "moment_distribution"
+  },
+  "expect": {
+    "Ay": 22.5,
+    "By": 75,
+    "Cy": 22.5,
+    "M_B": -45
+  }
+}

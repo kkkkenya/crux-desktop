@@ -2,6 +2,7 @@
  * Electrical figure `phasor`: arrows from the origin on a polar background, scaled per unit group (volts and amps share
  * the drawing with separate scales), angle arcs from the 0 degree reference, and an optional dashed sum.
  */
+import type { KindDef } from "./registry.ts";
 import { Scene, deg, rad, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -170,3 +171,15 @@ export function applyPhasor(s: PhasorSpec, key: string, v: number): PhasorSpec {
 	const last = s.phasors.length - 1;
 	return { ...s, phasors: s.phasors.map((p, i) => (i === last ? { ...p, angle: v } : p)) };
 }
+
+export const phasorDef: KindDef<PhasorSpec> = {
+	kind: "phasor",
+	parse: parsePhasor,
+	solve: solvePhasor,
+	draw: drawPhasor,
+	controls: phasorControls,
+	apply: applyPhasor,
+	summary: "phasor: AC phasor diagram on polar axes with rectangular components and sum",
+	valueNames: ["*_re", "*_im", "*_mag", "*_angle", "*"],
+	topics: ["phasors", "AC circuits", "complex numbers", "vector addition"],
+};

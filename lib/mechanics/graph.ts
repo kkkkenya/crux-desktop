@@ -3,9 +3,11 @@
  * with parameter sliders, extrema, zero crossings, intersections, Simpson area,
  * marked points, and flywheel torque-energy analysis.
  */
+import { clipPolyline, niceRange, scale, tickLabel, ticks } from "./axes.ts";
 import { compileExpr, isFunctionName } from "./expr.ts";
 import type { CompiledExpr } from "./expr.ts";
 import { minus, niceStep, styledLine, styledPath } from "./plot.ts";
+import type { KindDef } from "./registry.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -613,20 +615,20 @@ function computeYRange(s: GraphSpec, allYs: number[][], extras: number[]): { yMi
 
 	if (s.y.min !== undefined) lo = s.y.min;
 	if (s.y.max !== undefined) hi = s.y.max;
-	if (hi - lo < 1e-12) {
+	if (hi - lo < 1e-12 && (s.y.min !== undefined || s.y.max !== undefined)) {
 		const pad = Math.max(1, Math.abs(lo) * 0.2);
 		if (s.y.min === undefined) lo -= pad;
 		if (s.y.max === undefined) hi += pad;
 	}
-	if (hi <= lo) hi = lo + 1;
+	if (hi < lo) hi = lo + 1;
 
-	const step = niceStep(hi - lo, 5);
-	const yMin = s.y.min !== undefined ? s.y.min : Math.floor(lo / step + 1e-9) * step;
-	const yMax = s.y.max !== undefined ? s.y.max : Math.ceil(hi / step - 1e-9) * step;
+	const nr = niceRange(lo, hi, 5);
+	const yMin = s.y.min !== undefined ? s.y.min : nr.lo;
+	const yMax = s.y.max !== undefined ? s.y.max : nr.hi;
 	return yMax > yMin ? { yMin, yMax } : { yMin: lo, yMax: hi };
 }
 
-function splitAndClip(
+function clipCurve(
 	pts: [number, number][],
 	xMin: number,
 	xMax: number,
@@ -635,79 +637,18 @@ function splitAndClip(
 	X: (x: number) => number,
 	Y: (y: number) => number,
 ): [number, number][][] {
-	const ySpan = yMax - yMin;
-	const jumpLimit = 5 * ySpan;
 	const pieces: [number, number][][] = [];
-	let cur: [number, number][] = [];
-
-	const flush = () => {
-		if (cur.length >= 2) pieces.push(cur);
-		cur = [];
-	};
-
-	const pushPt = (sx: number, sy: number) => {
-		const prev = cur[cur.length - 1];
-		if (prev && Math.abs(prev[0] - sx) < 0.05 && Math.abs(prev[1] - sy) < 0.05) return;
-		cur.push([sx, sy]);
-	};
-
-	for (let i = 0; i < pts.length - 1; i++) {
-		let [x0, y0] = pts[i]!;
-		let [x1, y1] = pts[i + 1]!;
-		if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) {
-			flush();
-			continue;
+	for (const piece of clipPolyline(pts, { x0: xMin, y0: yMin, x1: xMax, y1: yMax }, { maxJumpY: 5 * (yMax - yMin) })) {
+		const screen: [number, number][] = [];
+		for (const [x, y] of piece) {
+			const sx = X(x);
+			const sy = Y(y);
+			const prev = screen[screen.length - 1];
+			if (prev && Math.abs(prev[0] - sx) < 0.05 && Math.abs(prev[1] - sy) < 0.05) continue;
+			screen.push([sx, sy]);
 		}
-		if (Math.abs(y1 - y0) > jumpLimit) {
-			flush();
-			continue;
-		}
-		// Clip against x range [xMin, xMax]
-		if ((x0 < xMin && x1 < xMin) || (x0 > xMax && x1 > xMax)) {
-			flush();
-			continue;
-		}
-		if (x0 < xMin) {
-			const t = (xMin - x0) / (x1 - x0);
-			y0 = y0 + t * (y1 - y0);
-			x0 = xMin;
-			flush();
-		}
-		if (x1 > xMax) {
-			const t = (xMax - x0) / (x1 - x0);
-			y1 = y0 + t * (y1 - y0);
-			x1 = xMax;
-		}
-		// Clip against y range [yMin, yMax]
-		if ((y0 < yMin && y1 < yMin) || (y0 > yMax && y1 > yMax)) {
-			flush();
-			continue;
-		}
-		let t0 = 0;
-		let t1 = 1;
-		const dy = y1 - y0;
-		if (Math.abs(dy) > 0) {
-			const ta = (yMin - y0) / dy;
-			const tb = (yMax - y0) / dy;
-			const tLo = Math.min(ta, tb);
-			const tHi = Math.max(ta, tb);
-			t0 = Math.max(0, tLo);
-			t1 = Math.min(1, tHi);
-		}
-		if (t1 < t0) {
-			flush();
-			continue;
-		}
-		const cx0 = x0 + t0 * (x1 - x0);
-		const cy0 = y0 + t0 * dy;
-		const cx1 = x0 + t1 * (x1 - x0);
-		const cy1 = y0 + t1 * dy;
-		if (t0 > 0) flush();
-		pushPt(X(cx0), Y(cy0));
-		pushPt(X(cx1), Y(cy1));
-		if (t1 < 1) flush();
+		if (screen.length >= 2) pieces.push(screen);
 	}
-	flush();
 	return pieces;
 }
 
@@ -775,8 +716,8 @@ export function drawGraph(s: GraphSpec, sol: Solution, theme: Theme, id: string)
 	}
 
 	const { yMin, yMax } = computeYRange(s, allYs, extras);
-	const X = (x: number) => x0 + ((x - s.x.min) / (s.x.max - s.x.min)) * W;
-	const Y = (y: number) => yBot - ((y - yMin) / (yMax - yMin)) * H;
+	const X = scale(s.x.min, s.x.max, x0, x1);
+	const Y = scale(yMin, yMax, yBot, yTop);
 
 	// Legend or single-curve header
 	if (multi) {
@@ -797,28 +738,20 @@ export function drawGraph(s: GraphSpec, sol: Solution, theme: Theme, id: string)
 	const dotted = "stroke-width:1;stroke-dasharray:1 5";
 
 	const yStep = niceStep(yMax - yMin, 6);
-	const yStart = Math.ceil(yMin / yStep - 1e-9) * yStep;
-	for (let k = 0; k < 20; k++) {
-		const v = yStart + k * yStep;
-		if (v > yMax + 1e-9 * yStep) break;
-		const clean = Math.abs(v) < 1e-12 * yStep ? 0 : v;
-		const py = Y(clean);
+	for (const v of ticks(yMin, yMax, 6)) {
+		const py = Y(v);
 		if (py > yTop + 1 && py < yBot - 1) styledLine(sc, x0, py, x1, py, "ghost", dotted);
 		sc.line(x0 - 4, py, x0, py, "axis");
-		sc.text(x0 - 8, py, minus(sig(clean)), { anchor: "end", small: true });
+		sc.text(x0 - 8, py, tickLabel(v, yStep), { anchor: "end", small: true });
 	}
 
 	const xStep = niceStep(s.x.max - s.x.min, 6);
-	const xStart = Math.ceil(s.x.min / xStep - 1e-9) * xStep;
 	let lastTickX = -Infinity;
-	for (let k = 0; k < 24; k++) {
-		const v = xStart + k * xStep;
-		if (v > s.x.max + 1e-9 * xStep) break;
-		const clean = Math.abs(v) < 1e-12 * xStep ? 0 : v;
-		const px = X(clean);
+	for (const v of ticks(s.x.min, s.x.max, 6)) {
+		const px = X(v);
 		if (px > x0 + 1 && px < x1 - 1) styledLine(sc, px, yTop, px, yBot, "ghost", dotted);
 		sc.line(px, yBot, px, yBot + 5, "axis");
-		const txt = minus(sig(clean));
+		const txt = tickLabel(v, xStep);
 		const minGap = txt.length * 8.4 + 8;
 		if (px - lastTickX >= minGap) {
 			sc.text(px, yBot + 17, txt, { small: true });
@@ -843,7 +776,7 @@ export function drawGraph(s: GraphSpec, sol: Solution, theme: Theme, id: string)
 				aPts.push([x, fArea(x)]);
 			}
 			const yBase = Y(Math.max(yMin, Math.min(yMax, 0)));
-			for (const piece of splitAndClip(aPts, aLo, aHi, yMin, yMax, X, Y)) {
+			for (const piece of clipCurve(aPts, aLo, aHi, yMin, yMax, X, Y)) {
 				const firstX = piece[0]![0];
 				const lastX = piece[piece.length - 1]![0];
 				sc.poly([[firstX, yBase], ...piece, [lastX, yBase]], "fill", true);
@@ -866,7 +799,7 @@ export function drawGraph(s: GraphSpec, sol: Solution, theme: Theme, id: string)
 	s.curves.forEach((curve, i) => {
 		const rawPts: [number, number][] =
 			curve.kind === "points" ? curve.points : xs.map((x, k) => [x, allYs[i]![k]!] as [number, number]);
-		const pieces = splitAndClip(rawPts, s.x.min, s.x.max, yMin, yMax, X, Y);
+		const pieces = clipCurve(rawPts, s.x.min, s.x.max, yMin, yMax, X, Y);
 		for (const piece of pieces) {
 			styledPath(sc, piece, KLASS[i]!, `${DASH[i]}stroke-width:2.2`);
 		}
@@ -939,3 +872,15 @@ export function applyGraph(s: GraphSpec, key: string, v: number): GraphSpec {
 		params: s.params.map((p) => (p.name === key ? { ...p, value: v } : p)),
 	};
 }
+
+export const graphDef: KindDef<GraphSpec> = {
+	kind: "graph",
+	parse: parseGraph,
+	solve: solveGraph,
+	draw: drawGraph,
+	controls: graphControls,
+	apply: applyGraph,
+	summary: "graph: x-y curves from formulas or points with roots, area, marks, flywheel",
+	valueNames: ["ymax", "x_at_ymax", "ymin", "x_at_ymin", "root", "root_*", "c1_*", "c2_*", "c3_*", "intersect_x", "intersect_y", "area", "T_mean", "E_max", "E_min", "dE", "I"],
+	topics: ["graphs", "functions", "calculus", "curves", "flywheel", "turning moment"],
+};

@@ -3,6 +3,7 @@
  * phase (degrees) share one log-frequency axis; straight-line asymptotes are dashed, the exact curve is solid, corners
  * are marked and the -3 dB point is found numerically on the exact curve.
  */
+import type { KindDef } from "./registry.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -208,3 +209,15 @@ export function applyBode(s: BodeSpec, key: string, v: number): BodeSpec {
 	if (key === "zero" && s.zeros.length) return { ...s, zeros: s.zeros.map((z, i) => (i === 0 ? z * v : z)) };
 	return s;
 }
+
+export const bodeDef: KindDef<BodeSpec> = {
+	kind: "bode",
+	parse: parseBode,
+	solve: solveBode,
+	draw: drawBode,
+	controls: bodeControls,
+	apply: applyBode,
+	summary: "bode: magnitude and phase Bode plot with asymptotes, corners, and -3 dB point",
+	valueNames: ["dc_db", "slope_db_dec", "f3db", "phase_f3db"],
+	topics: ["Bode plot", "frequency response", "transfer function", "filters", "poles and zeros"],
+};

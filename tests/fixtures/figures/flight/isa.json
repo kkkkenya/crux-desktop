@@ -1,0 +1,14 @@
+{
+  "source": "ISA at 11 km: 216.65 K, 22632 Pa, 0.3639 kg/m3",
+  "spec": {
+    "kind": "flight",
+    "plot": "isa",
+    "h": 11000
+  },
+  "expect": {
+    "T_h": 216.65,
+    "p_h": 22632,
+    "rho_h": 0.36392
+  },
+  "tol": 0.002
+}

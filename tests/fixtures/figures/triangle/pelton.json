@@ -1,0 +1,14 @@
+{
+  "source": "Pelton at u/V1 = 0.5, k = 1, 165 deg deflection: (1 + cos15)/2",
+  "spec": {
+    "kind": "triangle",
+    "machine": "pelton",
+    "V1": 50,
+    "u": 25,
+    "deflection": 165,
+    "k": 1
+  },
+  "expect": {
+    "eta_h": 0.9829629131445341
+  }
+}

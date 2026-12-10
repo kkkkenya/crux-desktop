@@ -19,6 +19,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { resolveTargetId } from "../../core/chains.ts";
 import { readTool } from "./read.ts";
 import { runCodeTool } from "./run-code.ts";
+import { figureSpecTool } from "./figure-spec.ts";
 import { parseCases } from "../../../lib/code/cases.ts";
 import { lsTool } from "./ls.ts";
 import { findTool } from "./find.ts";
@@ -332,6 +333,7 @@ export function practiceTools(ctx: PracticeToolContext): Record<string, AgentToo
 		find: findTool,
 		grep: grepTool,
 		run_code: runCodeTool,
+		figure_spec: figureSpecTool,
 		...(jobs?.research ? { research: jobs.research } : {}),
 		...(jobs ? { pdf: jobs.pdf! } : {}),
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),

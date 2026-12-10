@@ -1,0 +1,15 @@
+{
+  "source": "full-wave rectified Vm 325: Vavg 2Vm/pi, Vrms Vm/sqrt2",
+  "spec": {
+    "kind": "waveform",
+    "piecewise": {
+      "type": "full_wave",
+      "Vm": 325,
+      "f": 50
+    }
+  },
+  "expect": {
+    "V_avg": 206.90142601946394,
+    "V_rms": 229.80970388562793
+  }
+}

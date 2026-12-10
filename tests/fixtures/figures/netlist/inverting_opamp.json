@@ -1,0 +1,48 @@
+{
+  "source": "ideal inverting amplifier, Rf/Rin = 10: Vout = -10 Vin",
+  "spec": {
+    "kind": "netlist",
+    "elements": [
+      {
+        "id": "V1",
+        "type": "V",
+        "n": [
+          "in",
+          "0"
+        ],
+        "value": 1
+      },
+      {
+        "id": "R1",
+        "type": "R",
+        "n": [
+          "in",
+          "m"
+        ],
+        "value": 1000
+      },
+      {
+        "id": "R2",
+        "type": "R",
+        "n": [
+          "m",
+          "out"
+        ],
+        "value": 10000
+      },
+      {
+        "id": "OA1",
+        "type": "opamp",
+        "n": [
+          "0",
+          "m",
+          "out"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "V_out": -10,
+    "V_m": 0
+  }
+}

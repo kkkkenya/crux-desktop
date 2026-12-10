@@ -1,3 +1,4 @@
+import type { KindDef } from "./registry.ts";
 import { Scene, rad, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -136,10 +137,12 @@ export function drawIncline(s: InclineSpec, sol: Solution, theme: Theme, id: str
 			segs.push([x1, y1, x2, y2]);
 		}
 	};
-	/** Put a label at the first candidate (along the direction, then to either side, then further out) that clears every line, arc, block edge and earlier label. */
-	const label = (px: number, py: number, dx: number, dy: number, str: string, radii: number[], o: { small?: boolean; accent?: boolean } = {}) => {
+	/** Put a single- or multi-line label at the first candidate (along the direction, then to either side, then further out) that clears every line, arc, block edge and earlier label. */
+	const label = (px: number, py: number, dx: number, dy: number, str: string | string[], radii: number[], o: { small?: boolean; accent?: boolean } = {}) => {
+		const lines = Array.isArray(str) ? str : [str];
+		const step = o.small ? 18 : 20;
 		const base = Math.atan2(dy, dx);
-		let best: { x: number; y: number; anchor: "start" | "middle" | "end"; box: Box } | null = null;
+		let best: { x: number; y: number; anchor: "start" | "middle" | "end"; boxes: Box[] } | null = null;
 		let bestHits = Infinity;
 		search: for (const r of radii) {
 			for (const off of [0, 35, -35, 70, -70, 110, -110, 150, -150, 180]) {
@@ -149,18 +152,18 @@ export function drawIncline(s: InclineSpec, sol: Solution, theme: Theme, id: str
 				const anchor = r === 0 ? "middle" : cx > 0.35 ? "start" : cx < -0.35 ? "end" : "middle";
 				const x = px + cx * r + (anchor === "start" ? 4 : anchor === "end" ? -4 : 0);
 				const y = py + cy * r;
-				const box = boxOf(x, y, str, anchor, !!o.small);
-				const hits = segs.filter((g) => hitsSeg(box, g)).length + placed.filter((q) => hitsBox(box, q)).length;
+				const boxes = lines.map((l, i) => boxOf(x, y + i * step, l, anchor, !!o.small));
+				const hits = boxes.reduce((acc, box) => acc + segs.filter((g) => hitsSeg(box, g)).length + placed.filter((q) => hitsBox(box, q)).length, 0);
 				if (hits < bestHits) {
 					bestHits = hits;
-					best = { x, y, anchor, box };
+					best = { x, y, anchor, boxes };
 				}
 				if (hits === 0) break search;
 			}
 		}
 		const c = best as NonNullable<typeof best>;
-		placed.push(c.box);
-		sc.text(c.x, c.y, str, { anchor: c.anchor, small: o.small, accent: o.accent });
+		for (const b of c.boxes) placed.push(b);
+		lines.forEach((l, i) => sc.text(c.x, c.y + i * step, l, { anchor: c.anchor, small: o.small, accent: o.accent }));
 	};
 
 	const th = rad(s.angle);
@@ -217,9 +220,10 @@ export function drawIncline(s: InclineSpec, sol: Solution, theme: Theme, id: str
 	arc(g[0], g[1], rg, aW, aN);
 	sc.dot(g[0], g[1]);
 	// rotated axes at the left of the foot of the slope
-	const q: [number, number] = [-120, -12];
-	arrow(q[0], q[1], q[0] + u[0] * 52, q[1] + u[1] * 52, "axis");
-	arrow(q[0], q[1], q[0] + n[0] * 52, q[1] + n[1] * 52, "axis");
+	const q: [number, number] = [-86, -12];
+	const ax = 42;
+	arrow(q[0], q[1], q[0] + u[0] * ax, q[1] + u[1] * ax, "axis");
+	arrow(q[0], q[1], q[0] + n[0] * ax, q[1] + n[1] * ax, "axis");
 	// labels last, once every line is known
 	for (const [a, ex, ey] of tips) label(ex, ey, a.dx, a.dy, a.text, [14, 28, 44, 62], { accent: a.cls === "reaction" });
 	const ma = rad(Math.max(s.angle / 2, 14));
@@ -227,10 +231,10 @@ export function drawIncline(s: InclineSpec, sol: Solution, theme: Theme, id: str
 	const mid = rad((aW + aN) / 2);
 	label(g[0], g[1], Math.cos(mid), -Math.sin(mid), `${sig(s.angle)}°`, [rg + 14, rg + 30, rg + 48], { small: true });
 	label(g[0], g[1], -0.65, 0.76, "G", [18, 30, 44]);
-	label(q[0] + u[0] * 52, q[1] + u[1] * 52, u[0], u[1], "x′", [18, 32]);
-	label(q[0] + n[0] * 52, q[1] + n[1] * 52, n[0], n[1], "y′", [18, 32]);
+	label(q[0] + u[0] * ax, q[1] + u[1] * ax, u[0], u[1], "x′", [18, 32]);
+	label(q[0] + n[0] * ax, q[1] + n[1] * ax, n[0], n[1], "y′", [18, 32]);
 	if (s.mu_s !== undefined || s.mu_k !== undefined) {
-		const txt = s.mu_s !== undefined && s.mu_k !== undefined ? `μs = ${sig(s.mu_s)}, μk = ${sig(s.mu_k)}` : `μ = ${sig((s.mu_s ?? s.mu_k) as number)}`;
+		const txt = s.mu_s !== undefined && s.mu_k !== undefined ? [`μs = ${sig(s.mu_s)}`, `μk = ${sig(s.mu_k)}`] : `μ = ${sig((s.mu_s ?? s.mu_k) as number)}`;
 		const t = 0.86;
 		label(T[0] * t - n[0] * 24, T[1] * t - n[1] * 24, -n[0], -n[1], txt, [0, 24, 44, 66, 90], { small: true });
 	}
@@ -256,3 +260,15 @@ export function applyIncline(s: InclineSpec, key: string, v: number): InclineSpe
 	if (key === "applied" && s.applied) return { ...s, applied: { ...s.applied, value: Math.max(0, v) } };
 	return s;
 }
+
+export const inclineDef: KindDef<InclineSpec> = {
+	kind: "incline",
+	parse: parseIncline,
+	solve: solveIncline,
+	draw: drawIncline,
+	controls: inclineControls,
+	apply: applyIncline,
+	summary: "incline: block on a slope with weight, normal, friction, and applied force",
+	valueNames: ["W", "N", "F", "a", "a_up", "Fmax", "D", "m", "P"],
+	topics: ["inclined plane", "friction", "free body diagram", "Newton's laws"],
+};

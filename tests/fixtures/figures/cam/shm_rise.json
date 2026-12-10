@@ -1,0 +1,36 @@
+{
+  "source": "SHM rise h over beta: v = pi h w/(2 beta), a = pi^2 h w^2/(2 beta^2)",
+  "spec": {
+    "kind": "cam",
+    "base_radius": 40,
+    "follower": {
+      "type": "roller",
+      "r": 10,
+      "offset": 0
+    },
+    "segments": [
+      {
+        "rise": 25,
+        "over": 120,
+        "law": "shm"
+      },
+      {
+        "dwell": 60
+      },
+      {
+        "return": 25,
+        "over": 90,
+        "law": "shm"
+      },
+      {
+        "dwell": 90
+      }
+    ],
+    "rpm": 300
+  },
+  "expect": {
+    "v_max_rise": 0.5890486225480862,
+    "a_max_rise": 27.758262378063826
+  },
+  "tol": 0.002
+}

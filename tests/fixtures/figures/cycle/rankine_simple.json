@@ -1,0 +1,15 @@
+{
+  "source": "simple Rankine 3 MPa 350 C, 10 kPa (Cengel table values: h1 191.81, h3 3116.1, s3 6.7450): eta about 0.334",
+  "spec": {
+    "kind": "cycle",
+    "type": "rankine",
+    "fluid": "water",
+    "P_boiler": 3000,
+    "T_superheat": 350,
+    "P_cond": 10
+  },
+  "expect": {
+    "eta": 0.3344
+  },
+  "tol": 0.01
+}

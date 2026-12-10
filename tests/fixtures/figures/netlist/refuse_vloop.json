@@ -1,0 +1,27 @@
+{
+  "source": "two voltage sources in parallel",
+  "spec": {
+    "kind": "netlist",
+    "elements": [
+      {
+        "id": "V1",
+        "type": "V",
+        "n": [
+          "1",
+          "0"
+        ],
+        "value": 10
+      },
+      {
+        "id": "V2",
+        "type": "V",
+        "n": [
+          "1",
+          "0"
+        ],
+        "value": 5
+      }
+    ]
+  },
+  "error": "voltage source"
+}

@@ -1,0 +1,42 @@
+{
+  "source": "12 V, 6 ohm then 3 ohm to ground: Vth = 4 V, Rth = 2 ohm",
+  "spec": {
+    "kind": "netlist",
+    "elements": [
+      {
+        "id": "V1",
+        "type": "V",
+        "n": [
+          "1",
+          "0"
+        ],
+        "value": 12
+      },
+      {
+        "id": "R1",
+        "type": "R",
+        "n": [
+          "1",
+          "2"
+        ],
+        "value": 6
+      },
+      {
+        "id": "R2",
+        "type": "R",
+        "n": [
+          "2",
+          "0"
+        ],
+        "value": 3
+      }
+    ],
+    "ask": [
+      "thevenin(2,0)"
+    ]
+  },
+  "expect": {
+    "Vth": 4,
+    "Rth": 2
+  }
+}

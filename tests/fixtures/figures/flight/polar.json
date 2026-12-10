@@ -1,0 +1,15 @@
+{
+  "source": "(L/D)max = 1/(2 sqrt(k CD0))",
+  "spec": {
+    "kind": "flight",
+    "plot": "polar",
+    "CD0": 0.02,
+    "k": 0.05,
+    "W": 50000,
+    "S": 30,
+    "rho": 1.225
+  },
+  "expect": {
+    "LD_max": 15.811388300841898
+  }
+}

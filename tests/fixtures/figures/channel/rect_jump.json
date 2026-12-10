@@ -1,0 +1,24 @@
+{
+  "source": "rectangular channel q = 2 m2/s: yc = (q2/g)^(1/3), Emin = 1.5 yc; jump from 0.5 m",
+  "spec": {
+    "kind": "channel",
+    "section": {
+      "type": "rect",
+      "b": 4
+    },
+    "Q": 8,
+    "y1": 0.5,
+    "show": [
+      "energy",
+      "jump"
+    ]
+  },
+  "expect": {
+    "yc": 0.7415327354153678,
+    "Emin": 1.1122991031230516,
+    "Fr1": 1.8060945639429236,
+    "y2": 1.0513411493348275,
+    "dE": 0.07970536650459764
+  },
+  "tol": 0.002
+}

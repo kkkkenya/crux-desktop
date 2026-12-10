@@ -1,0 +1,27 @@
+{
+  "source": "hand: 2F sin45 = 10",
+  "spec": {
+    "kind": "joint",
+    "loads": [
+      {
+        "label": "P",
+        "value": 10,
+        "angle": -90
+      }
+    ],
+    "members": [
+      {
+        "label": "AB",
+        "angle": 45
+      },
+      {
+        "label": "AC",
+        "angle": 135
+      }
+    ]
+  },
+  "expect": {
+    "AB": 7.0711,
+    "AC": 7.0711
+  }
+}

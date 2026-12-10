@@ -1,0 +1,33 @@
+{
+  "source": "two 100 kN loads 2 m apart, 10 m span: max midspan M = 100x2.5 + 100x1.5",
+  "spec": {
+    "kind": "influence",
+    "beam": {
+      "length": 10,
+      "supports": [
+        {
+          "x": 0,
+          "type": "pin"
+        },
+        {
+          "x": 10,
+          "type": "roller"
+        }
+      ]
+    },
+    "quantity": "M",
+    "at": 5,
+    "train": [
+      {
+        "P": 100
+      },
+      {
+        "P": 100,
+        "gap": 2
+      }
+    ]
+  },
+  "expect": {
+    "train_max": 400
+  }
+}

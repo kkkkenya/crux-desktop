@@ -1,3 +1,4 @@
+import type { KindDef } from "./registry.ts";
 import { Scene, rad, sig, tipLabel } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -100,3 +101,15 @@ export function applyJoint(s: JointSpec, key: string, v: number): JointSpec {
 	if (key === "angle0") return { ...s, members: s.members.map((m, i) => (i === 0 ? { ...m, angle: v } : m)) };
 	return s;
 }
+
+export const jointDef: KindDef<JointSpec> = {
+	kind: "joint",
+	parse: parseJoint,
+	solve: solveJoint,
+	draw: drawJoint,
+	controls: jointControls,
+	apply: applyJoint,
+	summary: "joint: truss pin joint solved by method of joints for member forces",
+	valueNames: ["*"],
+	topics: ["trusses", "method of joints", "pin joint", "tension and compression"],
+};

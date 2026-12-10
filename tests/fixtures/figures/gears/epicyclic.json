@@ -1,0 +1,19 @@
+{
+  "source": "sun 20, ring 80 fixed, sun 1000 rpm: arm = N_S S/(S+R) = 200",
+  "spec": {
+    "kind": "gears",
+    "epicyclic": {
+      "S": 20,
+      "P": 30,
+      "R": 80
+    },
+    "fixed": "R",
+    "input": {
+      "S": 1000
+    },
+    "method": "tabular"
+  },
+  "expect": {
+    "N_arm": 200
+  }
+}
