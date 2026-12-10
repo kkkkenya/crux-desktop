@@ -16,7 +16,7 @@ const render = (src: string) => parseHTML(`<html><body>${renderToStaticMarkup(<M
 for (const [label, src] of [
 	["opened on the first row", `Shear:${NL}${NL}$$${ALIGNED}$$${NL}${NL}TAIL`],
 	["fences on their own lines", `Shear:${NL}${NL}$$${NL}${ALIGNED}${NL}$$${NL}${NL}TAIL`],
-]) it(`a multi-line aligned block renders: ${label}`, () => {
+] as const) it(`a multi-line aligned block renders: ${label}`, () => {
 	const d = render(src);
 	assert.equal(d.querySelectorAll(".katex-error").length, 0);
 	const tex = [...d.querySelectorAll('annotation[encoding="application/x-tex"]')].map((n) => n.textContent ?? "");
