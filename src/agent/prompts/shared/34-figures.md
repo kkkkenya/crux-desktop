@@ -23,6 +23,12 @@ Before the first figure of a kind in a session, call `figure_spec` with that kin
 - circuit: series-parallel RLC schematic on DC or AC source with node shares
 - graph: x-y curves from formulas or points with roots, area, marks, flywheel
 - mechanism: slider-crank and four-bar linkages with velocity/acceleration diagrams
+- mohr: Mohr's circle for 2D stress/strain transformation and Mohr-Coulomb soils
+- frame: 2D frames and continuous beams with BMD, reactions, hinges, moment distribution
+- truss: 2D pin-jointed truss with reactions, T/C member forces, and method of sections
+- influence: influence lines (R, V, M) for simple or continuous beams and moving loads
+- control: root locus, Nyquist, step/impulse/ramp response, pole-zero, Bode, Routh
+- cycle: thermodynamic cycles (Otto, Diesel, Dual, Brayton, Carnot, Stirling) P-v & T-s
 
 Add `"claimed":{"N":42.5}` with the numbers your text will state (each kind's guide lists the value names it takes); Crux flags any that its own solver disagrees with.
 

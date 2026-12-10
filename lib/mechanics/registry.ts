@@ -4,14 +4,20 @@
 import { beamDef } from "./beam.ts";
 import { bodeDef } from "./bode.ts";
 import { circuitDef } from "./circuit.ts";
+import { controlDef } from "./control.ts";
+import { cycleDef } from "./cycle.ts";
+import { frameDef } from "./frame.ts";
 import { graphDef } from "./graph.ts";
 import { inclineDef } from "./incline.ts";
+import { influenceDef } from "./influence.ts";
 import { jointDef } from "./joint.ts";
 import { mechanismDef } from "./mechanism.ts";
+import { mohrDef } from "./mohr.ts";
 import { phasorDef } from "./phasor.ts";
 import { powerDef } from "./power.ts";
 import { pulleyDef } from "./pulley.ts";
 import { shaftDef } from "./shaft.ts";
+import { trussDef } from "./truss.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import type { Raw } from "./util.ts";
 import { waveformDef } from "./waveform.ts";
@@ -41,6 +47,12 @@ export const REGISTRY = [
 	circuitDef,
 	graphDef,
 	mechanismDef,
+	mohrDef,
+	frameDef,
+	trussDef,
+	influenceDef,
+	controlDef,
+	cycleDef,
 ] as const;
 
 export type Kind = (typeof REGISTRY)[number]["kind"];

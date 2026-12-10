@@ -36,6 +36,10 @@ export interface BeamSpec {
 	parts: boolean;
 	/** Which end is treated as fixed for the bending moment in parts ("right" when parts is true). */
 	partsEnd: "left" | "right";
+	/** Flexural rigidity EI in forceUnit·unit² (e.g. kN·m²); enables deflection solve and elastic curve. */
+	EI?: number;
+	/** Optional working line method ("macaulay"). */
+	working?: "macaulay";
 }
 
 export function parseBeam(raw: Raw): BeamSpec {
@@ -110,8 +114,23 @@ export function parseBeam(raw: Raw): BeamSpec {
 	}
 	const cut = optNum(raw, "cut");
 	if (cut !== undefined && !(cut > 0 && cut < length)) throw new SpecError(`"cut" = ${cut} must be inside the beam (between 0 and ${length}).`);
+	const eiRaw = optNum(raw, "EI", { min: 0, open: true });
+	const eRaw = optNum(raw, "E", { min: 0, open: true });
+	const iRaw = optNum(raw, "I", { min: 0, open: true });
+	let EI: number | undefined;
+	if (eiRaw !== undefined) {
+		EI = eiRaw;
+	} else if (eRaw !== undefined || iRaw !== undefined) {
+		if (eRaw === undefined || iRaw === undefined) {
+			throw new SpecError(`give both "E" and "I" (in ${forceUnit}/${unit}² and ${unit}⁴), or "EI" (in ${forceUnit}·${unit}²).`);
+		}
+		EI = eRaw * iRaw;
+	}
+	const working = raw.working === undefined || raw.working === null ? undefined : oneOf(raw, "working", ["macaulay"] as const);
 	const spec: BeamSpec = { kind: "beam", length, unit, forceUnit, support, a, b, fixed, loads, section: parseSection(raw.section), material: parseMaterial(raw.material), diagrams, names, points, parts, partsEnd };
 	if (cut !== undefined) spec.cut = cut;
+	if (EI !== undefined) spec.EI = EI;
+	if (working !== undefined) spec.working = working;
 	return spec;
 }
 
@@ -355,6 +374,198 @@ export function momentParts(s: BeamSpec, x: number): { label: string; m: number 
 	return out;
 }
 
+interface MacaulayTerm {
+	/** Coefficient of ⟨x - x0⟩^p in EI·δ''(x) = -M(x) */
+	c: number;
+	x0: number;
+	p: number;
+}
+
+export interface Deflection {
+	/** Deflection at the point of largest |δ(x)| (positive downward, in beam unit) */
+	dmax: number;
+	/** Position x of dmax (in beam unit) */
+	dmax_x: number;
+	/** Constants in EI·δ'(x) = f1(x) + C1 and EI·δ(x) = f2(x) + C1·x + C2 */
+	C1: number;
+	C2: number;
+	/** Deflection δ(x) in beam unit (positive downward) */
+	delta(x: number): number;
+	/** Slope θ(x) = dδ/dx in rad (positive sloping downward to the right) */
+	theta(x: number): number;
+	/** Macaulay working line */
+	macaulayLine: string;
+}
+
+const SUP = ["⁰", "¹", "²", "³", "⁴"];
+
+function macaulayTerms(s: BeamSpec): MacaulayTerm[] {
+	const r = reactions(s);
+	const eps = 1e-12;
+	const raw: MacaulayTerm[] = [];
+	const push = (c: number, x0: number, p: number) => {
+		if (Math.abs(c) <= eps || x0 >= s.length - eps) return;
+		raw.push({ c, x0: Math.abs(x0) <= eps ? 0 : x0, p });
+	};
+	// EI·δ''(x) = -M(x), with M(x) sagging positive and δ positive downward
+	for (const u of r.ups) push(-u.f, u.x, 1);
+	if (s.support === "cantilever") push(r.MR, r.xr, 0);
+	for (const l of s.loads) {
+		if (l.type === "point") push(l.value, l.x, 1);
+		else if (l.type === "moment") push(l.value, l.x, 0);
+		else {
+			push(l.w / 2, l.from, 2);
+			push(-l.w / 2, l.to, 2);
+		}
+	}
+	const combined: MacaulayTerm[] = [];
+	for (const t of raw) {
+		const hit = combined.find((u) => Math.abs(u.x0 - t.x0) <= 1e-9 && u.p === t.p);
+		if (hit) hit.c += t.c;
+		else combined.push({ ...t });
+	}
+	return combined
+		.filter((t) => Math.abs(t.c) > eps)
+		.sort((a, b) => (Math.abs(a.x0 - b.x0) > 1e-9 ? a.x0 - b.x0 : a.p - b.p));
+}
+
+function integrateTerms(terms: MacaulayTerm[]): MacaulayTerm[] {
+	return terms.map((t) => ({ c: t.c / (t.p + 1), x0: t.x0, p: t.p + 1 }));
+}
+
+function evalTerms(terms: MacaulayTerm[], x: number): number {
+	let sum = 0;
+	for (const t of terms) {
+		const d = x - t.x0;
+		if (t.p === 0) {
+			if (d > -1e-12) sum += t.c;
+		} else if (d > 0) {
+			sum += t.c * d ** t.p;
+		}
+	}
+	return sum;
+}
+
+function formatMacaulay(terms: MacaulayTerm[], tail = ""): string {
+	let out = "";
+	for (const t of terms) {
+		if (Math.abs(t.c) <= 1e-12) continue;
+		const a = Math.abs(t.c);
+		const sign = out ? (t.c < 0 ? " - " : " + ") : t.c < 0 ? "-" : "";
+		const coeff = t.p > 0 && Math.abs(a - 1) < 1e-9 ? "" : sig(a);
+		let factor = "";
+		if (t.x0 === 0) {
+			if (t.p === 1) factor = "x";
+			else if (t.p >= 2) factor = `x${SUP[t.p] ?? `^${t.p}`}`;
+		} else {
+			const br = `⟨x - ${sig(t.x0)}⟩`;
+			factor = t.p === 1 ? br : `${br}${SUP[t.p] ?? `^${t.p}`}`;
+		}
+		out += `${sign}${coeff}${factor}`;
+	}
+	if (!out) out = "0";
+	return tail ? `${out}${tail}` : out;
+}
+
+/** Exact double integration of M(x) (EI·δ'' = -M, δ positive downward) with constants from the supports. */
+export function deflection(s: BeamSpec, EI: number): Deflection {
+	const t0 = macaulayTerms(s);
+	const t1 = integrateTerms(t0);
+	const t2 = integrateTerms(t1);
+	let C1 = 0;
+	let C2 = 0;
+	let bcText = "";
+	if (s.support === "simple") {
+		const f2a = evalTerms(t2, s.a);
+		const f2b = evalTerms(t2, s.b);
+		C1 = -(f2b - f2a) / (s.b - s.a);
+		C2 = -f2a - C1 * s.a;
+		bcText = `δ(${sig(s.a)}) = 0, δ(${sig(s.b)}) = 0`;
+	} else {
+		const xr = s.fixed === "left" ? 0 : s.length;
+		const f1r = evalTerms(t1, xr);
+		const f2r = evalTerms(t2, xr);
+		C1 = -f1r;
+		C2 = -f2r - C1 * xr;
+		bcText = `δ(${sig(xr)}) = 0, θ(${sig(xr)}) = 0`;
+	}
+	const eiThetaRaw = (x: number) => evalTerms(t1, x) + C1;
+	const eiDeltaRaw = (x: number) => evalTerms(t2, x) + C1 * x + C2;
+	const t1Scale = Math.max(Math.abs(C1), t1.reduce((a, t) => a + Math.abs(t.c) * Math.max(0, s.length - t.x0) ** t.p, 0));
+	const t2Scale = Math.max(Math.abs(C1) * s.length, Math.abs(C2), t2.reduce((a, t) => a + Math.abs(t.c) * Math.max(0, s.length - t.x0) ** t.p, 0));
+	const zeroT1 = (v: number) => (Math.abs(v) <= 1e-12 * t1Scale ? 0 : v);
+	const zeroT2 = (v: number) => (Math.abs(v) <= 1e-12 * t2Scale ? 0 : v);
+	const theta = (x: number) => zeroT1(eiThetaRaw(x)) / EI;
+	const delta = (x: number) => zeroT2(eiDeltaRaw(x)) / EI;
+
+	// Exact extrema: endpoints/breakpoints plus every root of θ(x) = 0.
+	// On each segment between breakpoints, M(x) is at most quadratic, so splitting at M = 0 makes θ monotonic.
+	const bp = breakpoints(s);
+	const cands: number[] = [...bp];
+	for (let i = 0; i < bp.length - 1; i++) {
+		const x0 = bp[i] as number;
+		const x1 = bp[i + 1] as number;
+		const dt = x1 - x0;
+		if (dt <= 1e-12) continue;
+		const a = -netW(s, x0, x1) / 2;
+		const b = shearAt(s, x0, "+");
+		const c = momentAt(s, x0, "+");
+		const splits = [x0, x1];
+		if (Math.abs(a) <= 1e-12) {
+			if (Math.abs(b) > 1e-12) {
+				const t = -c / b;
+				if (t > 1e-12 && t < dt - 1e-12) splits.push(x0 + t);
+			}
+		} else {
+			const disc = b * b - 4 * a * c;
+			if (disc >= 0) {
+				const sq = Math.sqrt(disc);
+				for (const t of [(-b - sq) / (2 * a), (-b + sq) / (2 * a)]) {
+					if (t > 1e-12 && t < dt - 1e-12) splits.push(x0 + t);
+				}
+			}
+		}
+		splits.sort((p, q) => p - q);
+		for (let j = 0; j < splits.length - 1; j++) {
+			let lo = splits[j] as number;
+			let hi = splits[j + 1] as number;
+			let flo = eiThetaRaw(lo);
+			const fhi = eiThetaRaw(hi);
+			if (flo * fhi < 0) {
+				for (let k = 0; k < 60; k++) {
+					const mid = (lo + hi) / 2;
+					const fm = eiThetaRaw(mid);
+					if (fm * flo > 0) {
+						lo = mid;
+						flo = fm;
+					} else {
+						hi = mid;
+					}
+				}
+				cands.push((lo + hi) / 2);
+			}
+		}
+	}
+	cands.sort((p, q) => p - q);
+	let bestVal = 0;
+	let bestX = 0;
+	for (const x of cands) {
+		const v = zeroT2(eiDeltaRaw(x));
+		if (Math.abs(v) > Math.abs(bestVal) + 1e-12 * Math.max(t2Scale, Math.abs(bestVal))) {
+			bestVal = v;
+			bestX = x;
+		}
+	}
+	const dmax = bestVal / EI;
+	const dmax_x = bestVal === 0 ? 0 : bestX;
+	const c1Clean = zeroT1(C1);
+	const c2Clean = zeroT2(C2);
+	const c1u = `${s.forceUnit}·${s.unit}²`;
+	const c2u = `${s.forceUnit}·${s.unit}³`;
+	const macaulayLine = `Macaulay (δ downward +): EI·δ'' = ${formatMacaulay(t0)}; EI·δ' = ${formatMacaulay(t1, " + C₁")}; EI·δ = ${formatMacaulay(t2, " + C₁x + C₂")}; BCs ${bcText} → C₁ = ${sig(c1Clean)} ${c1u}, C₂ = ${sig(c2Clean)} ${c2u}`;
+	return { dmax, dmax_x, C1: c1Clean, C2: c2Clean, delta, theta, macaulayLine };
+}
+
 export function solveBeam(s: BeamSpec): Solution {
 	const r = reactions(s);
 	const { M, V } = extremes(s);
@@ -406,6 +617,45 @@ export function solveBeam(s: BeamSpec): Solution {
 		values.V_cut = shearAt(s, s.cut, "-");
 		values.M_cut = momentAt(s, s.cut, "-");
 		if (s.diagrams) lines.push(`at the cut x = ${sig(s.cut)} ${s.unit}: V = ${sig(values.V_cut)} ${fu}, M = ${sig(values.M_cut)} ${mu}`);
+	}
+	if (s.EI !== undefined) {
+		const defl = deflection(s, s.EI);
+		const mmPerUnit = toMm(s.unit);
+		const dmaxMm = defl.dmax * mmPerUnit;
+		values.dmax = defl.dmax;
+		values.dmax_x = defl.dmax_x;
+		let slopeParts: string[];
+		if (s.support === "simple") {
+			const th1 = defl.theta(s.a);
+			const th2 = defl.theta(s.b);
+			values[`theta_${n1}`] = th1;
+			values[`theta_${n2}`] = th2;
+			slopeParts = [`θ_${n1} = ${sig(th1)} rad`, `θ_${n2} = ${sig(th2)} rad`];
+		} else {
+			const xr = s.fixed === "left" ? 0 : s.length;
+			const xFree = s.fixed === "left" ? s.length : 0;
+			const freePt = (s.points ?? []).find((p) => Math.abs(p.x - xFree) < 1e-9);
+			const freeName = freePt?.name ?? (n1 === "B" ? "A" : "B");
+			const thWall = defl.theta(xr);
+			const thFree = defl.theta(xFree);
+			values[`theta_${n1}`] = thWall;
+			values[`theta_${freeName}`] = thFree;
+			slopeParts = [`θ_${n1} = ${sig(thWall)} rad`, `θ_${freeName} = ${sig(thFree)} rad`];
+		}
+		const ptParts: string[] = [];
+		for (const p of s.points ?? []) {
+			const dp = defl.delta(p.x);
+			values[`d_at_${p.name}`] = dp;
+			ptParts.push(`δ_${p.name} = ${sig(dp * mmPerUnit)} mm`);
+		}
+		if (s.diagrams) {
+			const dStr = s.unit === "mm" ? `${sig(dmaxMm)} mm` : `${sig(dmaxMm)} mm (${sig(defl.dmax)} ${s.unit})`;
+			lines.push(`max deflection dmax = ${dStr} at x = ${sig(defl.dmax_x)} ${s.unit} (positive downward), ${slopeParts.join(", ")}`);
+			if (ptParts.length) lines.push(`deflection at points: ${ptParts.join(", ")}`);
+		}
+		if (s.working === "macaulay") lines.push(defl.macaulayLine);
+	} else if (s.working === "macaulay") {
+		lines.push(deflection(s, 1).macaulayLine);
 	}
 	const sol: Solution = { values, lines, warnings: [] };
 	if (s.section && s.material) {
@@ -722,8 +972,60 @@ export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string):
 		sc.text(X(cx), yM + (pos && neg && cx < s.length / 2 ? 16 : -14), `M = 0 at ${sig(cx)}`, { small: true });
 	}
 	sc.text(S / 2, yM + A + 58, "V up positive, M sagging positive", { small: true });
-	if (s.parts) drawParts(sc, s, X, yM + A + 98);
+	let yNext = yM + A + 98;
+	if (s.EI !== undefined) yNext = drawDeflection(sc, s, X, yM + A + 92);
+	if (s.parts) drawParts(sc, s, X, yNext);
 	return sc.finish(theme, id);
+}
+
+/** Elastic curve under the BMD when EI is given: downward deflection positive (drawn downward), dmax labelled at its x. */
+function drawDeflection(sc: Scene, s: BeamSpec, X: (x: number) => number, y0: number): number {
+	const defl = deflection(s, s.EI as number);
+	const mmPerUnit = toMm(s.unit);
+	const n = 80;
+	const xs = new Set<number>([0, s.length, defl.dmax_x, ...breakpoints(s)]);
+	for (let i = 1; i < n; i++) xs.add((s.length * i) / n);
+	const sortedX = [...xs].sort((p, q) => p - q);
+	const samples = sortedX.map((x) => ({ x, d: defl.delta(x) }));
+	let minD = 0;
+	let maxD = 0;
+	for (const p of samples) {
+		if (p.d < minD) minD = p.d;
+		if (p.d > maxD) maxD = p.d;
+	}
+	const scaleMax = Math.max(Math.abs(minD), Math.abs(maxD), Math.abs(defl.dmax), 0);
+	const AD = 38;
+	const hasUp = scaleMax > 0 && minD < -1e-9 * scaleMax;
+	const hasDown = scaleMax > 0 && maxD > 1e-9 * scaleMax;
+	const yD = hasUp ? y0 + AD + 42 : y0 + 28;
+	const Y = (d: number) => (scaleMax > 0 ? yD + (d / scaleMax) * AD : yD);
+
+	sc.text(S / 2, y0, "Deflection (elastic curve)", { small: true, accent: true });
+	sc.line(0, yD, S, yD, "ghost");
+	if (s.support === "simple") {
+		sc.line(X(s.a), yD - 4, X(s.a), yD + 4, "thin");
+		sc.line(X(s.b), yD - 4, X(s.b), yD + 4, "thin");
+	} else {
+		const xr = s.fixed === "left" ? 0 : s.length;
+		sc.line(X(xr), yD - 6, X(xr), yD + 6, "thin");
+	}
+	sc.poly(samples.map((p) => [X(p.x), Y(p.d)] as [number, number]), "curve");
+	sc.text(-10, yD, "δ", { anchor: "end", accent: true });
+	sc.text(S + 10, yD, "(mm)", { anchor: "start", small: true });
+
+	const px = X(defl.dmax_x);
+	const py = Y(defl.dmax);
+	if (Math.abs(py - yD) > 4) sc.line(px, yD, px, py, "ghost");
+	sc.dot(px, py);
+	const dmaxMm = defl.dmax * mmPerUnit;
+	const anchor = px < 70 ? "start" : px > S - 70 ? "end" : "middle";
+	const offY = defl.dmax < 0 ? -15 : 16;
+	sc.text(px, py + offY, `${sig(dmaxMm)} mm`, { anchor, small: true, accent: true });
+
+	const yCurveBot = hasDown ? yD + AD : yD;
+	const yCap = yCurveBot + 40;
+	sc.text(S / 2, yCap, `dmax = ${sig(dmaxMm)} mm at x = ${sig(defl.dmax_x)} ${s.unit} (downward +)`, { small: true, accent: true });
+	return yCap + 36;
 }
 
 /** The bending moment in parts: one line per load from where it acts to the fixed end, its value there labelled. */
@@ -817,6 +1119,6 @@ export const beamDef: KindDef<BeamSpec> = {
 	controls: beamControls,
 	apply: applyBeam,
 	summary: "beam: SFD and BMD, cuts, BMD in parts, reactions, bending stress",
-	valueNames: ["Ax", "Ay", "By", "MA", "Vmax", "Mmax", "Mmax_signed", "Mmax_x", "Mmax_pos", "Mmax_pos_x", "Mmax_neg", "Mmax_neg_x", "contra_*", "part_*", "V_cut", "M_cut", "sigma", "fos", "breakingScale"],
-	topics: ["shear force", "bending moment", "beams", "cantilever", "bending stress"],
+	valueNames: ["Ax", "Ay", "By", "MA", "Vmax", "Mmax", "Mmax_signed", "Mmax_x", "Mmax_pos", "Mmax_pos_x", "Mmax_neg", "Mmax_neg_x", "contra_*", "part_*", "V_cut", "M_cut", "dmax", "dmax_x", "theta_A", "theta_B", "theta_*", "d_at_*", "sigma", "fos", "breakingScale"],
+	topics: ["shear force", "bending moment", "beams", "cantilever", "bending stress", "deflection"],
 };
