@@ -34,12 +34,26 @@ function replaceEscapedDollars(content: string): string {
 	return out;
 }
 
+/** A multi-line display block opened on the same line as its first row
+ * (`$$\begin{aligned}` then a newline) is read as prose and reaches KaTeX
+ * without that first line, so every row after it fails. Put the fences on
+ * their own lines; the TeX is unchanged (Crux, 2026-12-10). Only a `$$` at
+ * the start of a line whose body runs over several lines is touched. */
+export function fenceOwnLines(prose: string): string {
+	return prose.replace(/(^|\n)([ \t]*)\$\$([^$\n][^$]*?\n[^$]*?)\$\$[ \t]*(?=\n|$)/g, (all, lead: string, pad: string, body: string) => {
+		if (pad) return all;
+		const tex = body.trim();
+		return tex ? `${lead}$$\n${tex}\n$$` : all;
+	});
+}
+
 /** Read old \(...\)/\[...\] syntax without touching literal content or
  * reparsing native math as Markdown. Dollar authoring remains native. */
 export function transformMathDelimiters(markdown: string): string {
 	let offset = 0;
 	return readContentSpans(markdown).map(span => {
 		const start = offset; offset += span.raw.length;
+		if (span.kind === "prose" && span.raw.includes("$$")) return fenceOwnLines(span.raw);
 		if (span.kind !== "math") return span.raw;
 		if (span.open === "$") return "$" + replaceEscapedDollars(span.body) + span.close;
 		if (span.open !== "\\(" && span.open !== "\\[") return span.raw;
@@ -146,13 +160,24 @@ export function escapeTableMathPipes(markdown: string): string {
 		: l).join("\n");
 }
 
+/** Tool text escaped twice keeps "\n" as two characters ("is\n$$\nOB=r\cos…"), which KaTeX reads as an unknown
+ * command and prose shows as "\n". Make each one a real newline unless the letters after it spell a command
+ * (\nu, \neq, \nabla, \not, \newline …). Code fences are left alone (Crux, 2026-12-10). */
+export function restoreLiteralNewlines(text: string): string {
+	if (!text.includes("\\n")) return text;
+	return text.split(/(```[\s\S]*?```)/).map((part, i) => i % 2 ? part : part.replace(/(?<!\\)\\n(?![A-Za-z]*\{)([A-Za-z]*)/g, (whole, word: string) => {
+		for (let k = word.length; k > 0; k--) if (knownTexCommand("n" + word.slice(0, k))) return whole;
+		return "\n" + word;
+	})).join("");
+}
+
 /** Put back LaTeX that a JSON reader or a doubling model mangled, inside maths only: \f \t \b \r \n control
  * characters swallowed from \frac, \dfrac, \times, \text, \theta, \tau, \tan, \beta, \bar, \boldsymbol, \rho, \right,
  * \rm, \nabla, \nu, \neq, \newline and the other known commands, and doubled backslashes before a command or a
  * thin-space. "\\" row breaks and prose outside $…$ are left alone. Idempotent. */
 export function repairLatex(text: string): string {
 	if (!/[\\\b\t\n\v\f\r]|dfrac|tfrac/.test(text)) return text;
-	let restored = healOverescapedCommands(restoreMathEscapes(text));
+	let restored = healOverescapedCommands(restoreMathEscapes(restoreLiteralNewlines(text)));
 	if (restored.includes("\\\\ ")) {
 		// two backslashes and a space is a row break only inside an environment; elsewhere it is a doubled "\ " space
 		restored = mapMathContent(restored, (body) => /\\begin\{/.test(body) ? body : body.replace(/(?<!\\)\\\\(?= )/g, "\\"));

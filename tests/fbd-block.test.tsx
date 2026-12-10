@@ -174,3 +174,14 @@ describe("fbd block: sliders, ids and state", () => {
 		assert.notEqual(a.key, b.key);
 	});
 });
+
+describe("FbdBlock play button", () => {
+	it("a playable control (the crank angle) gets a Play button; other controls do not", () => {
+		const spec = JSON.stringify({ kind: "mechanism", type: "slider_crank", r: 0.15, l: 0.6, theta: 45, rpm: 300 });
+		const html = renderToStaticMarkup(<FbdBlock spec={spec} />);
+		assert.equal((html.match(/data-testid="md-fbd-play"/g) || []).length, 1);
+		assert.ok(html.includes('aria-pressed="false"') && html.includes("Play Crank"));
+		const beam = renderToStaticMarkup(<FbdBlock spec={JSON.stringify({ kind: "beam", length: 6, loads: [{ type: "point", x: 2, value: 10 }] })} />);
+		assert.ok(!beam.includes("md-fbd-play"));
+	});
+});

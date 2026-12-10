@@ -25,6 +25,16 @@ export interface BeamSpec {
 	/** false: the loaded beam and its reactions only, no shear or moment diagram and no V or M values
 	 *  (practice, while the student is still finding V and M). Default true. */
 	diagrams: boolean;
+	/** Cut the beam here and draw the left-hand part alone, with V and M on the cut face. */
+	cut?: number;
+	/** The paper's letters for the supports (pin then roller, or the wall), e.g. ["B","D"]. Default A, B. */
+	names: string[];
+	/** Other lettered points along the beam, e.g. {"A":0,"C":8}, drawn under the beam. */
+	points: { name: string; x: number }[];
+	/** Also draw the bending moment "in parts": each load's own moment, one end treated as fixed. */
+	parts: boolean;
+	/** Which end is treated as fixed for the bending moment in parts ("right" when parts is true). */
+	partsEnd: "left" | "right";
 }
 
 export function parseBeam(raw: Raw): BeamSpec {
@@ -60,7 +70,48 @@ export function parseBeam(raw: Raw): BeamSpec {
 	const sw = optNum(raw, "self_weight");
 	if (sw !== undefined && sw !== 0) loads.push({ type: "udl", from: 0, to: length, w: sw, label: "w (self-weight)" });
 	if (!loads.length) throw new SpecError(`the beam has no loads (add point loads, a udl or a moment).`);
-	return { kind: "beam", length, unit, forceUnit, support, a, b, fixed, loads, section: parseSection(raw.section), material: parseMaterial(raw.material), diagrams };
+	const nSup = support === "simple" ? 2 : 1;
+	let names = ["A", "B"].slice(0, nSup);
+	if (raw.names !== undefined) {
+		if (!Array.isArray(raw.names) || raw.names.length !== nSup || !raw.names.every((n) => typeof n === "string" && /^[A-Za-z][A-Za-z0-9]{0,2}$/.test(n)) || new Set(raw.names).size !== nSup) {
+			throw new SpecError(`"names" gives the support letters as on the paper: ${nSup === 2 ? `two different letters, pin first, like ["B","D"]` : `one letter for the wall, like ["A"]`}.`);
+		}
+		names = raw.names as string[];
+	}
+	const points: { name: string; x: number }[] = [];
+	if (raw.points !== undefined) {
+		if (!raw.points || typeof raw.points !== "object" || Array.isArray(raw.points)) throw new SpecError(`"points" names places on the beam, like {"A":0,"C":8}.`);
+		for (const [name, v] of Object.entries(raw.points as Record<string, unknown>)) {
+			if (typeof v !== "number" || !/^[A-Za-z][A-Za-z0-9]{0,2}$/.test(name)) throw new SpecError(`"points" names places on the beam, like {"A":0,"C":8}.`);
+			points.push({ name, x: inBeam(v, `points.${name}`) });
+		}
+		if (points.length > 8) throw new SpecError(`"points" can name at most 8 places.`);
+	}
+	const sups =
+		support === "simple"
+			? [
+					{ name: names[0] as string, x: a },
+					{ name: names[1] as string, x: b },
+				]
+			: [{ name: names[0] as string, x: fixed === "left" ? 0 : length }];
+	const partsErr = `"parts" must be true, false, or the letter of an end of the beam (x = 0 or x = ${length}).`;
+	let parts = false;
+	let partsEnd: "left" | "right" = "right";
+	if (raw.parts === true) {
+		parts = true;
+	} else if (typeof raw.parts === "string") {
+		const hit = [...sups, ...points].find((p) => p.name === raw.parts);
+		if (!hit || (Math.abs(hit.x) > 1e-12 && Math.abs(hit.x - length) > 1e-12)) throw new SpecError(partsErr);
+		parts = true;
+		partsEnd = Math.abs(hit.x) <= 1e-12 ? "left" : "right";
+	} else if (raw.parts !== undefined && raw.parts !== false) {
+		throw new SpecError(partsErr);
+	}
+	const cut = optNum(raw, "cut");
+	if (cut !== undefined && !(cut > 0 && cut < length)) throw new SpecError(`"cut" = ${cut} must be inside the beam (between 0 and ${length}).`);
+	const spec: BeamSpec = { kind: "beam", length, unit, forceUnit, support, a, b, fixed, loads, section: parseSection(raw.section), material: parseMaterial(raw.material), diagrams, names, points, parts, partsEnd };
+	if (cut !== undefined) spec.cut = cut;
+	return spec;
 }
 
 function loadName(i: number, base: string) {
@@ -90,11 +141,11 @@ export function reactions(s: BeamSpec): Reactions {
 		for (const p of pts) mDown += p.P * (p.x - s.a);
 		const By = (mDown - mApplied) / (s.b - s.a);
 		const Ay = down - By;
-		return { ups: [{ x: s.a, f: Ay, name: "A" }, { x: s.b, f: By, name: "B" }], MR: 0, xr: s.a };
+		return { ups: [{ x: s.a, f: Ay, name: s.names?.[0] ?? "A" }, { x: s.b, f: By, name: s.names?.[1] ?? "B" }], MR: 0, xr: s.a };
 	}
 	const xr = s.fixed === "left" ? 0 : s.length;
 	for (const p of pts) mDown += p.P * (p.x - xr);
-	return { ups: [{ x: xr, f: down, name: "A" }], MR: mDown - mApplied, xr };
+	return { ups: [{ x: xr, f: down, name: s.names?.[0] ?? "A" }], MR: mDown - mApplied, xr };
 }
 
 /** Shear (up positive) just left (side "-") or right (side "+") of x. */
@@ -189,6 +240,120 @@ export function extremes(s: BeamSpec): { M: Extremum; V: Extremum } {
 	return { M, V };
 }
 
+/** Every place the bending moment can peak: both sides of each breakpoint and where V crosses zero inside a udl. */
+function momentCandidates(s: BeamSpec): { x: number; m: number }[] {
+	const bp = breakpoints(s);
+	const out: { x: number; m: number }[] = [];
+	for (let i = 0; i < bp.length; i++) {
+		const x = bp[i] as number;
+		out.push({ x, m: momentAt(s, x, "-") }, { x, m: momentAt(s, x, "+") });
+		const nx = bp[i + 1];
+		if (nx === undefined) continue;
+		const w = netW(s, x, nx);
+		if (Math.abs(w) > 1e-12) {
+			const xs = x + shearAt(s, x, "+") / w;
+			if (xs > x && xs < nx) out.push({ x: xs, m: momentAt(s, xs, "+") });
+		}
+	}
+	return out;
+}
+
+/** Largest sagging (positive) and hogging (negative) moments; undefined when the beam has none of that sign. */
+export function signedPeaks(s: BeamSpec): { pos?: Extremum; neg?: Extremum } {
+	let pos: Extremum | undefined;
+	let neg: Extremum | undefined;
+	for (const c of momentCandidates(s)) {
+		if (c.m > 1e-9 && (!pos || c.m > pos.value + 1e-12)) pos = { value: c.m, x: c.x };
+		if (c.m < -1e-9 && (!neg || c.m < neg.value - 1e-12)) neg = { value: c.m, x: c.x };
+	}
+	return { pos, neg };
+}
+
+/** Points of contraflexure: where M passes through zero inside the beam (a jump across zero at a couple is not one). */
+export function contraflexure(s: BeamSpec): number[] {
+	const out: number[] = [];
+	const scale = Math.max(Math.abs(extremes(s).M.value), 1e-12);
+	const n = 600;
+	const f = (x: number) => momentAt(s, x, "+");
+	let x0 = 0;
+	let m0 = f(0);
+	for (let k = 1; k <= n; k++) {
+		const x1 = (s.length * k) / n;
+		const m1 = k === n ? momentAt(s, x1, "-") : f(x1);
+		if (Math.abs(m0) > 1e-9 * scale && Math.abs(m1) > 1e-9 * scale && m0 * m1 < 0) {
+			let lo = x0, hi = x1, flo = m0;
+			for (let i = 0; i < 60; i++) {
+				const mid = (lo + hi) / 2;
+				const fm = f(mid);
+				if (fm * flo > 0) { lo = mid; flo = fm; } else hi = mid;
+			}
+			const r = (lo + hi) / 2;
+			if (Math.abs(f(r)) < 1e-6 * scale && r > 1e-9 && r < s.length - 1e-9) out.push(r);
+		}
+		x0 = x1;
+		m0 = m1;
+	}
+	return out;
+}
+
+/** Every lettered place on the beam (supports and points), sorted by x. */
+function letteredPlaces(s: BeamSpec): { name: string; x: number }[] {
+	const sups =
+		s.support === "simple"
+			? [
+					{ name: s.names?.[0] ?? "A", x: s.a },
+					{ name: s.names?.[1] ?? "B", x: s.b },
+				]
+			: [{ name: s.names?.[0] ?? "A", x: s.fixed === "left" ? 0 : s.length }];
+	const out = [...sups];
+	for (const p of s.points ?? []) if (!out.some((q) => q.name === p.name)) out.push(p);
+	return out.sort((p, q) => p.x - q.x);
+}
+
+function fixedEndName(s: BeamSpec): string {
+	const xEnd = s.partsEnd === "left" ? 0 : s.length;
+	const found = letteredPlaces(s).find((p) => Math.abs(p.x - xEnd) < 1e-9);
+	if (found) return found.name;
+	return s.partsEnd === "left" ? (s.names?.[0] ?? "A") : (s.names?.[s.names.length - 1] ?? "B");
+}
+
+function signedSig(v: number): string {
+	return Math.abs(v) < 1e-9 ? "0" : `${v > 0 ? "+" : ""}${sig(v)}`;
+}
+
+/** The bending moment in parts: each load's own moment at x, summed from the free end toward the fixed end.
+ *  With partsEnd "right" (default) it sums from the left (adds to momentAt(s, x, "+"));
+ *  with partsEnd "left" it sums from the right (adds to momentAt(s, x, "-")). */
+export function momentParts(s: BeamSpec, x: number): { label: string; m: number }[] {
+	const r = reactions(s);
+	const eps = 1e-12;
+	const out: { label: string; m: number }[] = [];
+	if (s.partsEnd === "left") {
+		for (const u of r.ups) if (u.x > eps) out.push({ label: `R_${u.name}`, m: u.x >= x - eps ? u.f * (u.x - x) : 0 });
+		if (s.support === "cantilever" && r.xr > eps) out.push({ label: `M_${r.ups[0]?.name ?? "A"}`, m: r.xr >= x - eps ? r.MR : 0 });
+		for (const l of s.loads) {
+			if (l.type === "point") out.push({ label: l.label, m: l.x >= x - eps ? -l.value * (l.x - x) : 0 });
+			else if (l.type === "moment") out.push({ label: l.label, m: l.x >= x - eps ? l.value : 0 });
+			else {
+				const len = Math.max(0, l.to - Math.max(x, l.from));
+				out.push({ label: l.label, m: len > 0 ? -l.w * len * (l.to - len / 2 - x) : 0 });
+			}
+		}
+		return out;
+	}
+	for (const u of r.ups) if (u.x < s.length - eps) out.push({ label: `R_${u.name}`, m: u.x <= x + eps ? u.f * (x - u.x) : 0 });
+	if (s.support === "cantilever" && r.xr < s.length - eps) out.push({ label: `M_${r.ups[0]?.name ?? "A"}`, m: r.xr <= x + eps ? -r.MR : 0 });
+	for (const l of s.loads) {
+		if (l.type === "point") out.push({ label: l.label, m: l.x <= x + eps ? -l.value * (x - l.x) : 0 });
+		else if (l.type === "moment") out.push({ label: l.label, m: l.x <= x + eps ? -l.value : 0 });
+		else {
+			const len = Math.max(0, Math.min(x, l.to) - l.from);
+			out.push({ label: l.label, m: len > 0 ? -l.w * len * (x - l.from - len / 2) : 0 });
+		}
+	}
+	return out;
+}
+
 export function solveBeam(s: BeamSpec): Solution {
 	const r = reactions(s);
 	const { M, V } = extremes(s);
@@ -196,16 +361,51 @@ export function solveBeam(s: BeamSpec): Solution {
 	const mu = `${fu}·${s.unit}`;
 	const values: Record<string, number> = { Ax: 0, Mmax: Math.abs(M.value), Mmax_signed: M.value, Mmax_x: M.x, Vmax: Math.abs(V.value) };
 	const lines: string[] = [];
+	// reaction values are keyed by the support's letter: Ay and By by default, By and Dy for names ["B","D"]
+	const [n1, n2] = r.ups.map((u) => u.name);
 	if (s.support === "simple") {
-		values.Ay = (r.ups[0] as { f: number }).f;
-		values.By = (r.ups[1] as { f: number }).f;
-		lines.push(`Aᵧ = ${sig(values.Ay)} ${fu}, Bᵧ = ${sig(values.By)} ${fu} (Aₓ = 0)`);
+		values[`${n1}y`] = (r.ups[0] as { f: number }).f;
+		values[`${n2}y`] = (r.ups[1] as { f: number }).f;
+		lines.push(`${n1}ᵧ = ${sig(values[`${n1}y`] as number)} ${fu}, ${n2}ᵧ = ${sig(values[`${n2}y`] as number)} ${fu} (${n1}ₓ = 0)`);
 	} else {
-		values.Ay = (r.ups[0] as { f: number }).f;
-		values.MA = r.MR;
-		lines.push(`Aᵧ = ${sig(values.Ay)} ${fu}, M_A = ${sig(Math.abs(r.MR))} ${mu} ${r.MR >= 0 ? "counter-clockwise" : "clockwise"} (Aₓ = 0)`);
+		values[`${n1}y`] = (r.ups[0] as { f: number }).f;
+		values[`M${n1}`] = r.MR;
+		if (n1 !== "A") values.MA = r.MR;
+		lines.push(`${n1}ᵧ = ${sig(values[`${n1}y`] as number)} ${fu}, M_${n1} = ${sig(Math.abs(r.MR))} ${mu} ${r.MR >= 0 ? "counter-clockwise" : "clockwise"} (${n1}ₓ = 0)`);
 	}
-	if (s.diagrams) lines.push(`max |M| = ${sig(Math.abs(M.value))} ${mu} at x = ${sig(M.x)} ${s.unit}, max |V| = ${sig(Math.abs(V.value))} ${fu}`);
+	if (s.diagrams) {
+		lines.push(`max |M| = ${sig(Math.abs(M.value))} ${mu} at x = ${sig(M.x)} ${s.unit}, max |V| = ${sig(Math.abs(V.value))} ${fu}`);
+		const { pos, neg } = signedPeaks(s);
+		if (pos && neg) {
+			values.Mmax_pos = pos.value;
+			values.Mmax_pos_x = pos.x;
+			values.Mmax_neg = neg.value;
+			values.Mmax_neg_x = neg.x;
+			lines.push(`largest sagging M = ${sig(pos.value)} ${mu} at x = ${sig(pos.x)} ${s.unit}, largest hogging M = ${sig(neg.value)} ${mu} at x = ${sig(neg.x)} ${s.unit}`);
+		}
+		const cf = contraflexure(s);
+		cf.forEach((x, i) => { values[`contra_${i + 1}`] = x; });
+		if (cf.length) lines.push(`M = 0 (contraflexure) at x = ${cf.map((x) => sig(x)).join(", ")} ${s.unit}`);
+	}
+	if (s.parts) {
+		const end = fixedEndName(s);
+		const xFixed = s.partsEnd === "left" ? 0 : s.length;
+		const ps = momentParts(s, xFixed);
+		for (const p of ps) values[`part_${p.label}`] = p.m;
+		const sumFixed = ps.reduce((a, p) => a + p.m, 0);
+		lines.push(`M in parts, ${end} (x = ${sig(xFixed)} ${s.unit}) taken as fixed: ${ps.map((p) => `${p.label} ${signedSig(p.m)}`).join(", ")} ${mu} at ${end}; sum = ${sig(Math.abs(sumFixed) < 1e-9 ? 0 : sumFixed)}`);
+		for (const pl of letteredPlaces(s)) {
+			if (Math.abs(pl.x - xFixed) < 1e-9) continue;
+			const at = momentParts(s, pl.x);
+			const tot = at.reduce((a, p) => a + p.m, 0);
+			lines.push(`${pl.name} (x = ${sig(pl.x)} ${s.unit}): ${at.map((p) => `${p.label} ${signedSig(p.m)}`).join(", ")} → M = ${sig(tot)}`);
+		}
+	}
+	if (s.cut !== undefined) {
+		values.V_cut = shearAt(s, s.cut, "-");
+		values.M_cut = momentAt(s, s.cut, "-");
+		if (s.diagrams) lines.push(`at the cut x = ${sig(s.cut)} ${s.unit}: V = ${sig(values.V_cut)} ${fu}, M = ${sig(values.M_cut)} ${mu}`);
+	}
 	const sol: Solution = { values, lines, warnings: [] };
 	if (s.section && s.material) {
 		const mNmm = Math.abs(M.value) * toN(fu) * toMm(s.unit);
@@ -228,9 +428,108 @@ export function solveBeam(s: BeamSpec): Solution {
 	return sol;
 }
 
-const S = 440; // pixels for the beam length
+const S = 360; // pixels for the beam length (360, not 440: on a phone the figure scales down and its labels stay readable)
+
+/**
+ * The left-hand part of a cut beam on its own: the loads and reactions on it, and V and M on the cut face
+ * drawn in their positive directions (V down, M counter-clockwise: sagging positive). A negative value
+ * means the real force or moment acts the other way. With diagrams false the face shows "V" and "M" only.
+ */
+function drawSection(s: BeamSpec, theme: Theme, id: string): Figure {
+	const sc = new Scene();
+	const L = s.cut as number;
+	const eps = 1e-9;
+	const W = Math.max(240, (S * L) / s.length);
+	const X = (x: number) => (W * x) / L;
+	const th = 12;
+	const top = -th / 2;
+	const bot = th / 2;
+	const xc = X(L);
+	const fu = s.forceUnit;
+	const mu = `${fu}·${s.unit}`;
+	sc.rect(0, top, xc, th, "body");
+	sc.line(xc, top - 16, xc, bot + 16, "ghost");
+	const points = s.loads.filter((l): l is Extract<BeamLoad, { type: "point" }> => l.type === "point" && l.x < L - eps).sort((p, q) => p.x - q.x);
+	points.forEach((l, i) => {
+		const len = 62 + 24 * (i % 2);
+		const x = X(l.x);
+		if (l.value >= 0) {
+			sc.arrow(x, top - len, x, top - 1, "force");
+			sc.text(x, top - len - 14, `${l.label} = ${sig(Math.abs(l.value))} ${fu}`);
+		} else {
+			sc.arrow(x, bot + len, x, bot + 1, "force");
+			sc.text(x, bot + len + 14, `${l.label} = ${sig(Math.abs(l.value))} ${fu}`);
+		}
+	});
+	let lane = 0;
+	for (const l of s.loads) {
+		if (l.type !== "udl" || l.from >= L - eps) continue;
+		const to = Math.min(l.to, L);
+		const x1 = X(l.from);
+		const x2 = X(to);
+		const h = 34 + 6 * lane++;
+		const n = Math.max(2, Math.round((x2 - x1) / 38));
+		sc.line(x1, top - h, x2, top - h, "body");
+		for (let i = 0; i <= n; i++) sc.arrow(x1 + ((x2 - x1) * i) / n, top - h, x1 + ((x2 - x1) * i) / n, top - 1, "force");
+		// a load running up to the cut face: its label ends at the face, clear of the V label to the right of the face
+		const atFace = xc - x2 < 2;
+		sc.text(atFace ? x2 : (x1 + x2) / 2, top - h - 14, `${l.label} = ${sig(Math.abs(l.w))} ${fu}/${s.unit} over ${sig(to - l.from)} ${s.unit}`, atFace ? { small: true, anchor: "end" } : { small: true });
+	}
+	for (const l of s.loads) {
+		if (l.type !== "moment" || l.x >= L - eps) continue;
+		const ccw = l.value >= 0;
+		sc.arc(X(l.x), 0, 24, ccw ? -130 : 130, ccw ? 130 : -130, "curve", true);
+		sc.text(X(l.x), bot + 44, `${l.label} = ${sig(Math.abs(l.value))} ${mu}`, { small: true });
+	}
+	const r = reactions(s);
+	for (const u of r.ups) {
+		if (u.x > L - eps) continue;
+		const x = X(u.x);
+		if (u.f >= 0) sc.arrow(x, bot + 62, x, bot + 1, "reaction");
+		else sc.arrow(x, bot, x, bot + 62, "reaction");
+		sc.text(x, bot + 76, `${u.name}ᵧ = ${sig(Math.abs(u.f))} ${fu}`, { accent: true });
+		sc.text(x - 14, bot + 18, u.name, { anchor: "end" });
+	}
+	if (s.support === "cantilever" && r.xr < L - eps) {
+		const ccw = r.MR >= 0;
+		sc.arc(X(r.xr), 0, 26, ccw ? -130 : 130, ccw ? 130 : -130, "curve", true);
+		sc.text(X(r.xr) - 34, 0, `M_A = ${sig(Math.abs(r.MR))} ${mu}`, { anchor: "end", small: true, accent: true });
+	}
+	// the internal forces on the cut face, in their positive directions
+	const V = shearAt(s, L, "-");
+	const M = momentAt(s, L, "-");
+	sc.arrow(xc + 12, top - 58, xc + 12, top - 1, "reaction");
+	sc.text(xc + 14, top - 72, s.diagrams ? `V = ${sig(V)} ${fu}` : "V", { anchor: "start", accent: true });
+	sc.arc(xc, 0, 30, -130, 130, "curve", true);
+	sc.text(xc + 40, bot + 34, s.diagrams ? `M = ${sig(M)} ${mu}` : "M", { anchor: "start", accent: true });
+	// dimensions from A to the cut
+	const marks = new Set<number>([0, L]);
+	for (const l of s.loads) {
+		if (l.type === "udl") {
+			if (l.from < L - eps) marks.add(l.from);
+			if (l.to < L - eps) marks.add(l.to);
+		} else if (l.x < L - eps) marks.add(l.x);
+	}
+	for (const u of r.ups) if (u.x < L - eps) marks.add(u.x);
+	const ms = [...marks].sort((p, q) => p - q);
+	const yd = bot + 112;
+	for (let i = 0; i < ms.length - 1; i++) {
+		const a = X(ms[i] as number);
+		const b = X(ms[i + 1] as number);
+		if (b - a < 4) continue;
+		sc.dim(a, yd, b, yd);
+		// short spans (1 m on a 10 m beam) still get their length: on a second row when the first would crowd
+		if (b - a >= 26) sc.text((a + b) / 2, b - a >= 52 ? yd - 12 : yd - 12 - (i % 2) * 14, `${sig((ms[i + 1] as number) - (ms[i] as number))} ${s.unit}`, { small: true });
+	}
+	for (const m of ms) sc.line(X(m), yd - 8, X(m), yd + 8, "thin");
+	// two short lines: one long caption would set the figure's width and shrink everything on a phone
+	sc.text(xc / 2, yd + 30, `Left part, cut at x = ${sig(L)} ${s.unit}.`, { small: true });
+	sc.text(xc / 2, yd + 48, "V down, M counter-clockwise: positive.", { small: true });
+	return sc.finish(theme, id);
+}
 
 export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string): Figure {
+	if (s.cut !== undefined) return drawSection(s, theme, id);
 	const sc = new Scene();
 	const X = (x: number) => (S * x) / s.length;
 	const th = 12;
@@ -291,10 +590,14 @@ export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string):
 		const anchor = wide ? "middle" : s.support === "cantilever" ? (r.xr === 0 ? "start" : "end") : i === 0 ? "end" : "start";
 		const dx = anchor === "middle" ? 0 : anchor === "start" ? 8 : -8;
 		sc.text(x + dx, bot + len + 14, txt, { anchor, accent: true });
-		sc.text(x + dx, bot + len + 34, `${u.name}ₓ = 0`, { anchor, small: true, accent: true });
+		if (i === 0) sc.text(x + dx, bot + len + 34, `${u.name}ₓ = 0`, { anchor, small: true, accent: true });
 		const letterLeft = s.support === "simple" ? i === 0 : r.xr === 0;
 		if (s.support === "simple") sc.text(x + (letterLeft ? -14 : 14), bot + 18, u.name, { anchor: letterLeft ? "end" : "start" });
 	});
+	for (const p of s.points ?? []) {
+		if (r.ups.some((u) => u.name === p.name)) continue;
+		sc.text(X(p.x), bot + 18, p.name);
+	}
 	if (s.support === "cantilever") {
 		const x = X(r.xr);
 		const ccw = r.MR >= 0;
@@ -321,7 +624,8 @@ export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string):
 		const b = X(ms[i + 1] as number);
 		if (b - a < 4) continue;
 		sc.dim(a, yd, b, yd);
-		if (b - a >= 52) sc.text((a + b) / 2, yd - 12, `${sig((ms[i + 1] as number) - (ms[i] as number))} ${s.unit}`, { small: true });
+		// short spans (1 m on a 10 m beam) still get their length: on a second row when the first would crowd
+		if (b - a >= 26) sc.text((a + b) / 2, b - a >= 52 ? yd - 12 : yd - 12 - (i % 2) * 14, `${sig((ms[i + 1] as number) - (ms[i] as number))} ${s.unit}`, { small: true });
 	}
 	for (const m of ms) sc.line(X(m), yd - 8, X(m), yd + 8, "thin");
 	if (!s.diagrams) return sc.finish(theme, id);
@@ -372,29 +676,110 @@ export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string):
 	sc.text(-10, yM, "M", { anchor: "end", accent: true });
 	sc.text(S + 10, yV, `(${fu})`, { anchor: "start", small: true });
 	sc.text(S + 10, yM, `(${mu})`, { anchor: "start", small: true });
+	// every value an exam asks for is labelled: a jump at one x reads "220 / 120", and labels closer than 44 px
+	// step out to a second row instead of being dropped
 	const place = (lab: { x: number; v: number }[], base: number, maxv: number) => {
-		let lastX = -1e9;
+		const groups: { x: number; vs: number[] }[] = [];
 		for (const p of lab) {
-			const px = X(p.x);
-			if (Math.abs(px - lastX) < 44) continue;
+			const g = groups[groups.length - 1];
+			if (g && Math.abs(g.x - p.x) < 1e-9) { if (!g.vs.some((v) => Math.abs(v - p.v) < 1e-9)) g.vs.push(p.v); }
+			else groups.push({ x: p.x, vs: [p.v] });
+		}
+		let lastX = -1e9;
+		let row = 0;
+		let lastV = NaN;
+		for (const g of groups) {
+			const px = X(g.x);
+			const v = g.vs.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+			if (g.vs.length === 1 && Math.abs(v - lastV) < 1e-9 && Math.abs(px - lastX) < 44) continue; // a flat run: one label
+			row = Math.abs(px - lastX) < 44 ? row + 1 : 0;
 			lastX = px;
-			const y = base - (p.v / maxv) * A;
-			sc.text(px, y + (p.v >= 0 ? -13 : 15), sig(p.v), { small: true });
+			lastV = g.vs[g.vs.length - 1] as number;
+			const y = base - (v / maxv) * A;
+			const off = (v >= 0 ? -13 : 15) + (v >= 0 ? -14 : 14) * (row % 2);
+			sc.text(px, y + off, g.vs.map((n) => sig(n)).join(" / "), { small: true });
 		}
 	};
 	place(vlab, yV, vmax);
 	place(mlab.filter((p) => Math.abs(Math.abs(p.v) - Math.abs(ext.M.value)) > 1e-9 || Math.abs(p.x - ext.M.x) > 1e-9), yM, mmax);
 	const my = yM - (ext.M.value / mmax) * A;
 	sc.dot(X(ext.M.x), my);
-	const mAnchor = ext.M.x > s.length * 0.6 ? "end" : "start";
-	sc.text(X(ext.M.x) + (mAnchor === "start" ? 8 : -8), my + (ext.M.value >= 0 ? -22 : 22), `max |M| = ${sig(Math.abs(ext.M.value))} ${mu} at x = ${sig(ext.M.x)} ${s.unit}`, { anchor: mAnchor, small: true, accent: true });
-	sc.text(S / 2, yM + A + 26, "V up positive, M sagging positive", { small: true });
+	// the peak's value sits by its dot; the full sentence goes under the diagram, where no other label is
+	sc.text(X(ext.M.x), my + (ext.M.value >= 0 ? -14 : 16), sig(ext.M.value), { small: true, accent: true });
+	sc.text(S / 2, yM + A + 36, `max |M| = ${sig(Math.abs(ext.M.value))} ${mu} at x = ${sig(ext.M.x)} ${s.unit}`, { small: true, accent: true });
+	// the largest moment of the other sign (hogging over a support, sagging in a span), and the points of contraflexure
+	const { pos, neg } = signedPeaks(s);
+	const other = ext.M.value >= 0 ? neg : pos;
+	if (other && Math.abs(other.value) > 0.02 * mmax) {
+		const oy = yM - (other.value / mmax) * A;
+		sc.dot(X(other.x), oy);
+		const oa = other.x > s.length * 0.6 ? "end" : "start";
+		sc.text(X(other.x) + (oa === "start" ? 8 : -8), oy + (other.value >= 0 ? -22 : 22), `${sig(other.value)} at x = ${sig(other.x)} ${s.unit}`, { anchor: oa, small: true, accent: true });
+	}
+	for (const cx of contraflexure(s)) {
+		sc.dot(X(cx), yM);
+		sc.text(X(cx), yM + (pos && neg && cx < s.length / 2 ? 16 : -14), `M = 0 at ${sig(cx)}`, { small: true });
+	}
+	sc.text(S / 2, yM + A + 58, "V up positive, M sagging positive", { small: true });
+	if (s.parts) drawParts(sc, s, X, yM + A + 98);
 	return sc.finish(theme, id);
+}
+
+/** The bending moment in parts: one line per load from where it acts to the fixed end, its value there labelled. */
+function drawParts(sc: Scene, s: BeamSpec, X: (x: number) => number, y0: number) {
+	const mu = `${s.forceUnit}·${s.unit}`;
+	const left = s.partsEnd === "left";
+	const xFixed = left ? 0 : s.length;
+	const end = fixedEndName(s);
+	const endParts = momentParts(s, xFixed);
+	const k = 60;
+	const curves = endParts.map(({ label, m: mEnd }) => {
+		const pts: { x: number; m: number }[] = [];
+		for (let i = 0; i <= k; i++) {
+			const x = (s.length * i) / k;
+			pts.push({ x, m: (momentParts(s, x).find((p) => p.label === label) as { m: number }).m });
+		}
+		// a couple's part jumps where it acts: add the step so the line is vertical there
+		const l = s.loads.find((q) => q.label === label);
+		if (l && l.type === "moment") {
+			if (left) {
+				if (l.x < s.length) pts.push({ x: l.x, m: l.value }, { x: Math.min(s.length, l.x + 1e-9), m: 0 });
+			} else {
+				if (l.x > 0) pts.push({ x: Math.max(0, l.x - 1e-9), m: 0 }, { x: l.x, m: -l.value });
+			}
+		}
+		pts.sort((a, b) => a.x - b.x);
+		return { label, mEnd, pts };
+	});
+	const big = Math.max(1e-12, ...curves.flatMap((c) => c.pts.map((p) => Math.abs(p.m))));
+	const hasPos = curves.some((c) => c.pts.some((p) => p.m > 1e-9));
+	const hasNeg = curves.some((c) => c.pts.some((p) => p.m < -1e-9));
+	const H = 70;
+	const yAxis = y0 + (hasPos ? H : 0) + 14;
+	const Y = (m: number) => yAxis - (m / big) * H;
+	sc.text(S / 2, y0, `Bending moment in parts (${end} taken as fixed)`, { small: true, accent: true });
+	sc.line(0, yAxis, S, yAxis, "thin");
+	sc.text(left ? S + 10 : -10, yAxis, "M", { anchor: left ? "start" : "end", accent: true });
+	const used: number[] = [];
+	for (const c of curves) {
+		sc.poly(c.pts.map((p) => [X(p.x), Y(p.m)] as [number, number]), "curve");
+		let ly = Y(c.mEnd);
+		while (used.some((u) => Math.abs(u - ly) < 15)) ly += c.mEnd >= 0 ? -15 : 15;
+		used.push(ly);
+		sc.text(left ? -8 : S + 8, ly, `${c.label}: ${signedSig(c.mEnd)}`, { anchor: left ? "end" : "start", small: true });
+	}
+	sc.text(left ? S + 10 : -10, yAxis + 16, `(${mu})`, { anchor: left ? "start" : "end", small: true });
+	const yb = yAxis + (hasNeg ? H : 0) + 26;
+	sc.text(S / 2, yb, `Each part is one load's moment; the parts add to 0 at ${end}.`, { small: true });
 }
 
 export function beamControls(s: BeamSpec): Control[] {
 	const out: Control[] = [{ key: "scale", label: "Load size", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true }];
 	const p = s.loads.find((l) => l.type === "point");
+	if (s.cut !== undefined) {
+		out.push({ key: "cut", label: "Cut at", min: s.length / 100, max: s.length * 0.99, step: Number((s.length / 100).toPrecision(1)), value: s.cut, unit: s.unit });
+		return out;
+	}
 	if (p && p.type === "point") out.push({ key: "pos", label: `${p.label} position`, min: 0, max: s.length, step: Number((s.length / 100).toPrecision(1)), value: p.x, unit: s.unit });
 	return out;
 }
@@ -406,6 +791,7 @@ export function applyBeam(s: BeamSpec, key: string, v: number): BeamSpec {
 			loads: s.loads.map((l) => (l.type === "udl" ? { ...l, w: l.w * v } : { ...l, value: l.value * v })),
 		};
 	}
+	if (key === "cut") return { ...s, cut: Math.min(s.length * 0.99, Math.max(s.length / 100, v)) };
 	if (key === "pos") {
 		let done = false;
 		return {

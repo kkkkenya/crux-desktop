@@ -11,7 +11,7 @@
  * crash. CSS-only: no animation library.
  */
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useIsCodeFenceIncomplete } from "streamdown";
 import { CopyCorner } from "@/components/md-blocks";
 import { analyze, applyControls, controlsFor, parseFbd } from "@/lib/mechanics";
@@ -75,6 +75,42 @@ export function FbdError({ spec, error }: { spec: string; error: string }) {
 }
 
 /** Keyed on the spec: a regenerated message starts with fresh slider positions. */
+/** One full sweep of a playable slider (a crank turn) takes this long; frames are capped near 24 per second. */
+const SWEEP_MS = 4000;
+
+/** Play / Pause for a playable control: steps its value along its range and wraps, until paused or unmounted. */
+function PlayButton({ label, onStep }: { label: string; onStep: (dt: number) => void }) {
+	const [playing, setPlaying] = useState(false);
+	const stepRef = useRef(onStep);
+	stepRef.current = onStep;
+	useEffect(() => {
+		if (!playing) return;
+		let raf = 0;
+		let last = performance.now();
+		const tick = (now: number) => {
+			if (now - last >= 40) {
+				stepRef.current(now - last);
+				last = now;
+			}
+			raf = requestAnimationFrame(tick);
+		};
+		raf = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(raf);
+	}, [playing]);
+	return (
+		<button
+			type="button"
+			data-testid="md-fbd-play"
+			aria-pressed={playing}
+			aria-label={`${playing ? "Pause" : "Play"} ${label}`}
+			className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-foreground hover:bg-muted"
+			onClick={() => setPlaying((p) => !p)}
+		>
+			{playing ? "Pause" : "Play"}
+		</button>
+	);
+}
+
 export function FbdBlock({ spec, initialValues }: { spec: string; initialValues?: Record<string, number> }) {
 	return <FbdFigure key={spec} spec={spec} initialValues={initialValues} />;
 }
@@ -122,7 +158,8 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 					{controls.map((c) => {
 						const v = values[c.key] ?? c.value;
 						return (
-							<label key={c.key} className="flex items-center gap-2 text-sm text-muted-foreground">
+							<div key={c.key} className="flex items-center gap-2">
+							<label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
 								<span className="w-24 shrink-0 truncate">{c.label}</span>
 								<input
 									type="range"
@@ -143,6 +180,20 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 									{c.multiplier ? "" : ` ${c.unit}`.trimEnd()}
 								</span>
 							</label>
+							{c.play && (
+								<PlayButton
+									label={c.label}
+									onStep={(dt) =>
+										setValues((p) => {
+											const cur = p[c.key] ?? c.value;
+											const raw = cur + ((c.max - c.min) * dt) / SWEEP_MS;
+											const next = raw > c.max ? c.min + (raw - c.max) : raw;
+											return { ...p, [c.key]: Math.round(next / c.step) * c.step };
+										})
+									}
+								/>
+							)}
+							</div>
 						);
 					})}
 				</div>

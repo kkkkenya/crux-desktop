@@ -24,6 +24,10 @@ import { applyBode, drawBode, bodeControls, parseBode, solveBode } from "./bode.
 import type { BodeSpec } from "./bode.ts";
 import { applyCircuit, drawCircuit, circuitControls, parseCircuit, solveCircuit } from "./circuit.ts";
 import type { CircuitSpec } from "./circuit.ts";
+import { applyGraph, drawGraph, graphControls, parseGraph, solveGraph } from "./graph.ts";
+import type { GraphSpec } from "./graph.ts";
+import { applyMechanism, drawMechanism, mechanismControls, parseMechanism, solveMechanism } from "./mechanism.ts";
+import type { MechanismSpec } from "./mechanism.ts";
 import { LIGHT_THEME, SpecError } from "./types.ts";
 import type { Control, Figure, Kind, Mismatch, Solution, Theme } from "./types.ts";
 import { hash, isObj } from "./util.ts";
@@ -31,7 +35,7 @@ import { hash, isObj } from "./util.ts";
 export type { Control, Figure, Kind, Mismatch, Solution, Theme } from "./types.ts";
 export { LIGHT_THEME, SpecError } from "./types.ts";
 
-export type Spec = InclineSpec | BeamSpec | PulleySpec | ShaftSpec | JointSpec | PhasorSpec | WaveformSpec | PowerSpec | BodeSpec | CircuitSpec;
+export type Spec = InclineSpec | BeamSpec | PulleySpec | ShaftSpec | JointSpec | PhasorSpec | WaveformSpec | PowerSpec | BodeSpec | CircuitSpec | GraphSpec | MechanismSpec;
 
 export interface Parsed {
 	spec: Spec;
@@ -39,7 +43,7 @@ export interface Parsed {
 	claimed: Record<string, number>;
 }
 
-export const KINDS: readonly Kind[] = ["incline", "beam", "pulley", "shaft", "joint", "phasor", "waveform", "power", "bode", "circuit"];
+export const KINDS: readonly Kind[] = ["incline", "beam", "pulley", "shaft", "joint", "phasor", "waveform", "power", "bode", "circuit", "graph", "mechanism"];
 
 export type ParseResult = { ok: true; parsed: Parsed } | { ok: false; error: string };
 
@@ -97,6 +101,10 @@ function parseKind(kind: Kind, raw: Record<string, unknown>): Spec {
 			return parseBode(raw);
 		case "circuit":
 			return parseCircuit(raw);
+		case "graph":
+			return parseGraph(raw);
+		case "mechanism":
+			return parseMechanism(raw);
 	}
 }
 
@@ -122,6 +130,10 @@ export function solve(spec: Spec): Solution {
 			return solveBode(spec);
 		case "circuit":
 			return solveCircuit(spec);
+		case "graph":
+			return solveGraph(spec);
+		case "mechanism":
+			return solveMechanism(spec);
 	}
 }
 
@@ -147,6 +159,10 @@ export function draw(spec: Spec, solution: Solution, theme: Theme = LIGHT_THEME,
 			return drawBode(spec, solution, theme, idPrefix);
 		case "circuit":
 			return drawCircuit(spec, solution, theme, idPrefix);
+		case "graph":
+			return drawGraph(spec, solution, theme, idPrefix);
+		case "mechanism":
+			return drawMechanism(spec, solution, theme, idPrefix);
 	}
 }
 
@@ -172,6 +188,10 @@ export function controlsFor(spec: Spec): Control[] {
 			return bodeControls(spec);
 		case "circuit":
 			return circuitControls(spec);
+		case "graph":
+			return graphControls(spec);
+		case "mechanism":
+			return mechanismControls(spec);
 	}
 }
 
@@ -209,6 +229,12 @@ export function applyControls(spec: Spec, values: Record<string, number>): Spec 
 				break;
 			case "circuit":
 				out = applyCircuit(out, key, v);
+				break;
+			case "graph":
+				out = applyGraph(out, key, v);
+				break;
+			case "mechanism":
+				out = applyMechanism(out, key, v);
 				break;
 		}
 	}

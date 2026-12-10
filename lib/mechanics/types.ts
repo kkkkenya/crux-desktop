@@ -4,7 +4,7 @@
  * solution page and the tests all share it.
  */
 
-export type Kind = "incline" | "beam" | "pulley" | "shaft" | "joint" | "phasor" | "waveform" | "power" | "bode" | "circuit";
+export type Kind = "incline" | "beam" | "pulley" | "shaft" | "joint" | "phasor" | "waveform" | "power" | "bode" | "circuit" | "graph" | "mechanism";
 
 /** Thrown for a spec the solver cannot use; the message is shown to the reader. */
 export class SpecError extends Error {}
@@ -60,6 +60,8 @@ export interface Control {
 	unit: string;
 	/** Display as a multiplier of the spec's own values (x1.25) rather than an absolute. */
 	multiplier?: boolean;
+	/** The slider can be played as an animation (a crank angle or time). */
+	play?: boolean;
 }
 
 export interface Mismatch {
