@@ -13,6 +13,7 @@ import { influenceDef } from "./influence.ts";
 import { jointDef } from "./joint.ts";
 import { mechanismDef } from "./mechanism.ts";
 import { mohrDef } from "./mohr.ts";
+import { netlistDef } from "./netlist.ts";
 import { phasorDef } from "./phasor.ts";
 import { powerDef } from "./power.ts";
 import { pulleyDef } from "./pulley.ts";
@@ -53,6 +54,7 @@ export const REGISTRY = [
 	influenceDef,
 	controlDef,
 	cycleDef,
+	netlistDef,
 ] as const;
 
 export type Kind = (typeof REGISTRY)[number]["kind"];

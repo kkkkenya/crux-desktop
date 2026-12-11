@@ -29,6 +29,7 @@ Before the first figure of a kind in a session, call `figure_spec` with that kin
 - influence: influence lines (R, V, M) for simple or continuous beams and moving loads
 - control: root locus, Nyquist, step/impulse/ramp response, pole-zero, Bode, Routh
 - cycle: thermodynamic cycles (Otto, Diesel, Dual, Brayton, Carnot, Stirling) P-v & T-s
+- netlist: DC/AC circuit schematic solved by MNA, Thevenin/Norton, op-amps, transients
 
 Add `"claimed":{"N":42.5}` with the numbers your text will state (each kind's guide lists the value names it takes); Crux flags any that its own solver disagrees with.
 
