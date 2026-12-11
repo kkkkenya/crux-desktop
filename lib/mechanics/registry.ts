@@ -18,6 +18,7 @@ import { phasorDef } from "./phasor.ts";
 import { powerDef } from "./power.ts";
 import { pulleyDef } from "./pulley.ts";
 import { shaftDef } from "./shaft.ts";
+import { threephaseDef } from "./threephase.ts";
 import { trussDef } from "./truss.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import type { Raw } from "./util.ts";
@@ -55,6 +56,7 @@ export const REGISTRY = [
 	controlDef,
 	cycleDef,
 	netlistDef,
+	threephaseDef,
 ] as const;
 
 export type Kind = (typeof REGISTRY)[number]["kind"];
