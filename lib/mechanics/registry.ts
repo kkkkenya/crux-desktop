@@ -17,6 +17,7 @@ import { mohrDef } from "./mohr.ts";
 import { netlistDef } from "./netlist.ts";
 import { phasorDef } from "./phasor.ts";
 import { powerDef } from "./power.ts";
+import { powersysDef } from "./powersys.ts";
 import { pulleyDef } from "./pulley.ts";
 import { shaftDef } from "./shaft.ts";
 import { threephaseDef } from "./threephase.ts";
@@ -59,6 +60,7 @@ export const REGISTRY = [
 	netlistDef,
 	threephaseDef,
 	logicDef,
+	powersysDef,
 ] as const;
 
 export type Kind = (typeof REGISTRY)[number]["kind"];

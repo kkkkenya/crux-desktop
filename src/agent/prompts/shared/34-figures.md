@@ -32,6 +32,7 @@ Before the first figure of a kind in a session, call `figure_spec` with that kin
 - netlist: DC/AC circuit schematic solved by MNA, Thevenin/Norton, op-amps, transients
 - threephase: three-phase star/delta circuits, phasors, power, neutral & two-wattmeter
 - logic: boolean algebra, truth tables, K-maps, ANSI gates, and sequential timing
+- powersys: power system per-unit conversion, reactance diagram, and 3-phase fault
 
 Add `"claimed":{"N":42.5}` with the numbers your text will state (each kind's guide lists the value names it takes); Crux flags any that its own solver disagrees with.
 
