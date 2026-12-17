@@ -21,6 +21,8 @@ import type { ChatGPTDispatchLifecycle } from "./chatgpt-request-cycle.ts";
 import { createClaudeCodeProvider } from "./claude-code/provider.ts";
 import { cruxHostedFingerprint, cruxHostedProvider, CRUX_HOSTED_PROVIDER } from "./crux-hosted.ts";
 import { streamClaudeCode } from "./claude-code/stream.ts";
+import { antigravityCliFingerprint, createAntigravityCliProvider } from "./antigravity-cli/provider.ts";
+import { streamAntigravityCli } from "./antigravity-cli/stream.ts";
 import { nativeSubscriptionId, nativeSubscriptionModel } from "./subscription-bridge.ts";
 import { nativeSubscriptionStream } from "./subscription-stream.ts";
 
@@ -82,6 +84,7 @@ export function configureProviderSource(source: ProviderSource): void {
  *  honest, late, and unreachable through the picker, which gates on
  *  keyPresent. */
 let cruxPublished = "";
+let agyPublished = "";
 export function piModels() {
 	if (!collection) {
 		collection = createModels({ identity: APP_IDENTITY });
@@ -94,6 +97,13 @@ export function piModels() {
 				: provider);
 		}
 		collection.setProvider(createClaudeCodeProvider(streamClaudeCode));
+		collection.setProvider(createAntigravityCliProvider(streamAntigravityCli));
+		agyPublished = antigravityCliFingerprint();
+	}
+	const agy = antigravityCliFingerprint();
+	if (agy !== agyPublished) {
+		collection.setProvider(createAntigravityCliProvider(streamAntigravityCli));
+		agyPublished = agy;
 	}
 	providerSource?.sync(collection);
 	// Crux hosted models (desktop only): published when the plan's list changes. The list itself is

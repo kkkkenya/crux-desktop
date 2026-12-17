@@ -28,10 +28,12 @@ export async function refreshConnectionCatalog(provider?: string): Promise<void>
 	await Promise.all([
 		!provider || provider === "chatgpt" ? refreshChatGPTModels(piModels().getModels("openai").filter((m): m is Model<"openai-responses"> => m.api === "openai-responses")) : Promise.resolve(),
 		!provider || nativeSubscriptionId(provider) ? refreshSubscriptionModels() : Promise.resolve(),
+		(!provider || provider === ANTIGRAVITY_CLI_PROVIDER) && antigravityCliAvailable() ? refreshAntigravityCliModels() : Promise.resolve(),
 	]);
 }
 function connectionModel(provider: string, id: string): Model<Api> | undefined {
 	if (provider === CLAUDE_CODE_PROVIDER && !claudeCodeAvailable()) return undefined;
+	if (provider === ANTIGRAVITY_CLI_PROVIDER && !antigravityCliAvailable()) return undefined;
 	return provider === "chatgpt" ? chatGPTModel(id) : nativeSubscriptionId(provider) ? nativeSubscriptionModel(provider, id) : piModels().getModel(provider, id);
 }
 function connectionProviderIds(): string[] { return [...piModels().getProviders().map((p) => p.id), "chatgpt", ...NATIVE_SUBSCRIPTIONS.map((p) => p.logicalId)]; }
@@ -51,6 +53,9 @@ import type { EffectiveModelSpec, EffectiveSlot } from "../core/settings-resolut
 import { AUTH_PROVIDER_KEYS, CUSTOM_PROVIDER, isCustomProviderId } from "../core/auth-keys.ts";
 import { claudeCodeAvailable } from "./claude-code-config.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
+import { antigravityCliAvailable } from "./antigravity-cli-config.ts";
+import { ANTIGRAVITY_CLI_PROVIDER } from "../agent/antigravity-cli/constants.ts";
+import { refreshAntigravityCliModels } from "../agent/antigravity-cli/provider.ts";
 import { CRUX_HOSTED_PROVIDER, cruxHostedReady, refreshCruxHosted } from "../agent/crux-hosted.ts";
 import {
 	BACKGROUND_MODEL_ROLES,
@@ -156,6 +161,7 @@ export function catalogProviders(): CatalogProvider[] {
 	})).concat([
 		{ id: "chatgpt", envVar: "", keyPresent: chatGPTConnected() },
 		{ id: CLAUDE_CODE_PROVIDER, envVar: "", keyPresent: claudeCodeAvailable() },
+		{ id: ANTIGRAVITY_CLI_PROVIDER, envVar: "", keyPresent: antigravityCliAvailable() },
 		// Crux hosted models: the student's plan, through the Crux relay (desktop only).
 		{ id: CRUX_HOSTED_PROVIDER, envVar: "", keyPresent: cruxHostedReady() },
 		...NATIVE_SUBSCRIPTIONS.map((p) => ({ id: p.logicalId, envVar: "", keyPresent: nativeSubscriptionConnected(p.providerId) })),
@@ -193,6 +199,7 @@ export function resolveModelContext(model: Model<Api>, windows: Readonly<Record<
 
 /** Project one catalog model to the client DTO. */
 export function toModelDto(model: Model<Api>, windows: Readonly<Record<string, number>> = {}, providerName?: string): ModelDto {
+	const isExternalCli = model.provider === CLAUDE_CODE_PROVIDER || model.provider === ANTIGRAVITY_CLI_PROVIDER;
 	return {
 		id: model.id,
 		name: model.name,
@@ -201,14 +208,14 @@ export function toModelDto(model: Model<Api>, windows: Readonly<Record<string, n
 		reasoning: model.reasoning,
 		input: [...model.input],
 		supportedLevels: getSupportedThinkingLevels(model),
-		cost: model.provider === CLAUDE_CODE_PROVIDER || isCustomProviderId(model.provider) ? null : {
+		cost: isExternalCli || isCustomProviderId(model.provider) ? null : {
 			input: model.cost.input,
 			output: model.cost.output,
 			cacheRead: model.cost.cacheRead,
 			cacheWrite: model.cost.cacheWrite,
 		},
-		...(model.provider === CLAUDE_CODE_PROVIDER ? { contextWindow: null } : resolveModelContext(model, windows)),
-		maxTokens: model.provider === CLAUDE_CODE_PROVIDER ? null : model.maxTokens,
+		...(isExternalCli ? { contextWindow: null } : resolveModelContext(model, windows)),
+		maxTokens: isExternalCli ? null : model.maxTokens,
 	};
 }
 
@@ -225,7 +232,7 @@ export function catalogContextLimits(): Map<string, number> {
 	const windows = effectiveSettings().compaction.contextWindows;
 	const index = new Map<string, number>();
 	for (const provider of piModels().getProviders()) {
-		if (!keyed.has(provider.id) || provider.id === CLAUDE_CODE_PROVIDER) continue;
+		if (!keyed.has(provider.id) || provider.id === CLAUDE_CODE_PROVIDER || provider.id === ANTIGRAVITY_CLI_PROVIDER) continue;
 		for (const model of piModels().getModels(provider.id)) {
 			index.set(`${provider.id}:${model.id}`, resolveModelContext(model, windows).contextWindow);
 		}
