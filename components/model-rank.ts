@@ -31,8 +31,8 @@ export function modelTier(id: string): number {
 	const words = new Set(id.toLowerCase().replace(/^.*\//, "").split(/[^a-z0-9]+/));
 	const has = (...w: string[]) => w.some((x) => words.has(x));
 	if (has("lite", "nano", "tiny")) return 0;
-	if (has("haiku", "flash", "mini", "small", "air")) return 1;
-	if (has("opus", "pro", "max", "reasoner", "ultra", "large")) return 3;
+	if (has("haiku", "flash", "mini", "small", "air", "hydrogen")) return 1;
+	if (has("opus", "pro", "max", "reasoner", "ultra", "large", "neon", "orchestrator")) return 3;
 	return 2;
 }
 
