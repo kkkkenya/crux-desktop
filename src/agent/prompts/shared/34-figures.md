@@ -13,7 +13,7 @@ A request for a diagram is answered with the diagram, in your reply, straight aw
 Before the first figure of a kind in a session, call `figure_spec` with that kind and follow its guide. A field you do not have is simply left out. Available kinds:
 - incline: block on a slope with weight, normal, friction, and applied force
 - beam: SFD and BMD, cuts, BMD in parts, reactions, bending stress
-- pulley: Atwood machine, table block-and-pulley, and two-cable tension
+- pulley: Atwood, table, incline, double-incline, two-hanging, movable, heavy pulley, cables
 - shaft: circular shaft in torsion with internal torque diagram and twist
 - joint: truss pin joint solved by method of joints for member forces
 - phasor: AC phasor diagram on polar axes with rectangular components and sum

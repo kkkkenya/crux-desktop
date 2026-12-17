@@ -1,0 +1,20 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): double rest",
+  "spec": {
+    "kind": "pulley",
+    "case": "double-incline",
+    "m1": 3,
+    "m2": 3,
+    "alpha": 30,
+    "beta": 40,
+    "mu_s": 0.3,
+    "mu_k": 0.25
+  },
+  "expect": {
+    "a_signed": 0.0,
+    "T": 16.944835,
+    "f": 4.202239,
+    "f1": 2.229835,
+    "f2": 1.972405
+  }
+}

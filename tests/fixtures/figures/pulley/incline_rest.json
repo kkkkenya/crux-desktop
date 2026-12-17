@@ -1,0 +1,18 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): incline rest",
+  "spec": {
+    "kind": "pulley",
+    "case": "incline",
+    "m1": 4,
+    "m2": 2.2,
+    "angle": 30,
+    "mu_s": 0.3,
+    "mu_k": 0.2
+  },
+  "expect": {
+    "a_signed": 0.0,
+    "T": 21.582,
+    "N": 33.982837,
+    "f": 1.962
+  }
+}

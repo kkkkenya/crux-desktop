@@ -1,0 +1,17 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): movable friction",
+  "spec": {
+    "kind": "pulley",
+    "case": "movable",
+    "m1": 2,
+    "m2": 5,
+    "mu_s": 0.3,
+    "mu_k": 0.25
+  },
+  "expect": {
+    "a1": 6.036923,
+    "a2": 3.018462,
+    "T": 16.978846,
+    "f": 4.905
+  }
+}

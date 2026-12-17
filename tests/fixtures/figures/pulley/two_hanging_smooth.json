@@ -1,0 +1,17 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): three smooth",
+  "spec": {
+    "kind": "pulley",
+    "case": "two-hanging",
+    "m1": 4,
+    "m2": 3,
+    "m3": 1
+  },
+  "expect": {
+    "a_signed": 2.4525,
+    "T2": 22.0725,
+    "T3": 12.2625,
+    "N": 39.24,
+    "f": 0.0
+  }
+}

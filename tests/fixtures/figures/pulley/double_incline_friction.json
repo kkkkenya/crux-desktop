@@ -1,0 +1,22 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): double friction",
+  "spec": {
+    "kind": "pulley",
+    "case": "double-incline",
+    "m1": 2,
+    "m2": 3,
+    "alpha": 30,
+    "beta": 45,
+    "mu_s": 0.12,
+    "mu_k": 0.1
+  },
+  "expect": {
+    "a_signed": 1.443999,
+    "T": 14.39714,
+    "N1": 16.991418,
+    "N2": 20.810153,
+    "f": 3.780157,
+    "f1": 1.699142,
+    "f2": 2.081015
+  }
+}

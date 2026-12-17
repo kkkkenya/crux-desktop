@@ -1,0 +1,18 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): atwood disc; heavy pulley adds I/r^2 to the moving mass, solid disc I = m r^2 / 2",
+  "spec": {
+    "kind": "pulley",
+    "case": "atwood",
+    "m1": 2,
+    "m2": 3,
+    "pulley": {
+      "mass": 4,
+      "r": 0.1
+    }
+  },
+  "expect": {
+    "a_signed": 1.401429,
+    "T1": 22.422857,
+    "T2": 25.225714
+  }
+}

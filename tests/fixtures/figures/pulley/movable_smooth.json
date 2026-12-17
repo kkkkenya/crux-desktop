@@ -1,0 +1,16 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): movable smooth",
+  "spec": {
+    "kind": "pulley",
+    "case": "movable",
+    "m1": 2,
+    "m2": 3
+  },
+  "expect": {
+    "a1": 5.350909,
+    "a2": 2.675455,
+    "T": 10.701818,
+    "N": 19.62,
+    "f": 0.0
+  }
+}

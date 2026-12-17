@@ -1,0 +1,18 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): three rest",
+  "spec": {
+    "kind": "pulley",
+    "case": "two-hanging",
+    "m1": 10,
+    "m2": 3,
+    "m3": 2,
+    "mu_s": 0.3,
+    "mu_k": 0.2
+  },
+  "expect": {
+    "a_signed": 0.0,
+    "T2": 29.43,
+    "T3": 19.62,
+    "f": 9.81
+  }
+}

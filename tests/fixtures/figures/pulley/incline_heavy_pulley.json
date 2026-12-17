@@ -1,0 +1,19 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): incline disc; heavy pulley adds I/r^2 to the moving mass, solid disc I = m r^2 / 2",
+  "spec": {
+    "kind": "pulley",
+    "case": "incline",
+    "m1": 4,
+    "m2": 3,
+    "angle": 30,
+    "pulley": {
+      "mass": 2,
+      "r": 0.1
+    }
+  },
+  "expect": {
+    "a_signed": 1.22625,
+    "T1": 24.525,
+    "T2": 25.75125
+  }
+}

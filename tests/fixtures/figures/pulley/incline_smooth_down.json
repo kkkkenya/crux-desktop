@@ -1,0 +1,16 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): incline smooth down",
+  "spec": {
+    "kind": "pulley",
+    "case": "incline",
+    "m1": 6,
+    "m2": 1,
+    "angle": 30
+  },
+  "expect": {
+    "a_signed": -2.802857,
+    "T": 12.612857,
+    "N": 50.974255,
+    "f": 0.0
+  }
+}

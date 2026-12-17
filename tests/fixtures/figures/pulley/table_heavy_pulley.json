@@ -1,0 +1,21 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): table disc friction; heavy pulley adds I/r^2 to the moving mass, solid disc I = m r^2 / 2",
+  "spec": {
+    "kind": "pulley",
+    "case": "table",
+    "m1": 4,
+    "m2": 3,
+    "mu_s": 0.3,
+    "mu_k": 0.2,
+    "pulley": {
+      "I": 0.0225,
+      "r": 0.15
+    }
+  },
+  "expect": {
+    "a": 2.69775,
+    "f": 7.848,
+    "T1": 18.639,
+    "T2": 21.33675
+  }
+}

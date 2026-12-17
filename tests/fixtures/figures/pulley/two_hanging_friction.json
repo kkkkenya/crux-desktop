@@ -1,0 +1,18 @@
+{
+  "source": "hand (scratch hand.py, g = 9.81): three friction",
+  "spec": {
+    "kind": "pulley",
+    "case": "two-hanging",
+    "m1": 4,
+    "m2": 3,
+    "m3": 1,
+    "mu_s": 0.25,
+    "mu_k": 0.2
+  },
+  "expect": {
+    "a_signed": 1.4715,
+    "T2": 25.0155,
+    "T3": 11.2815,
+    "f": 7.848
+  }
+}
