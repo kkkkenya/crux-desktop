@@ -635,6 +635,18 @@ export function solveTruss(s: TrussSpec): Solution {
 	const di = res.indeterminacy;
 	values.DI = di;
 
+	// Indeterminate member forces depend on the stiffness ratios, so a half-given E or A cannot be filled with 1.
+	const warnings: string[] = [];
+	if (di > 0) {
+		const assumed: string[] = [];
+		for (const key of ["E", "A"] as const) {
+			const given = s.members.filter((m) => (m[key] ?? s[key]) !== undefined).length;
+			if (given > 0 && given < s.members.length) throw new SpecError(`this truss is indeterminate, so give "${key}" for every member or for none.`);
+			if (given === 0) assumed.push(key);
+		}
+		if (assumed.length) warnings.push(`Indeterminate truss: the member forces assume equal ${assumed.join("")} in every member.`);
+	}
+
 	const hasEA = s.members.every((m) => (m.E ?? s.E) !== undefined && (m.A ?? s.A) !== undefined);
 	let dmax = 0;
 	let dmaxNode = Object.keys(s.nodes)[0] ?? "";
@@ -696,7 +708,7 @@ export function solveTruss(s: TrussSpec): Solution {
 		lines.push(`Max displacement: dmax = ${sig(dmax)} ${s.unit} at node ${dmaxNode}`);
 	}
 
-	return { values, lines: lines.slice(0, 6), warnings: [] };
+	return { values, lines: lines.slice(0, 6), warnings };
 }
 
 // ─── Collision-aware label placement (conservative over Scene.text and layout test) ───

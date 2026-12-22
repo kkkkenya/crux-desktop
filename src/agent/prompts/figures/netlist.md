@@ -15,7 +15,7 @@ Use `netlist` for general linear DC or single-frequency AC circuits beyond serie
 - `"ac"` (optional): `{"f": 50}` (Hz, `> 0`) or `{"omega": 314.16}` (rad/s). Omit for DC.
 - `"ask"` (optional): `"V(2)"`, `"I(R1)"`, `"P(R1)"`, `"thevenin(2,0)"`, `"norton(2,0)"`.
 - `"layout"` (optional): node grid positions `{"1": [0, 0], "2": [2, 0], "0": [0, -2]}` (x right, y up). Omit for auto-layout.
-- `"method"` (optional): `"nodal"` or `"mesh"` (with optional `"meshes"`).
+- `"method"` (optional): `"nodal"` or `"mesh"` (with optional `"meshes"`: `{"id","elements"}`, listed in order round the loop; that order is the positive current direction; list every mesh).
 - `"t"` (optional, DC with one `C` or `L`): `{"max": 0.05, "initial": 0}` plots the transient and computes `tau`.
 
 Refused: floating nodes with no DC path to `"0"`, voltage-source loops, current-source cut-sets, or > 30 elements.

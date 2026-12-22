@@ -51,10 +51,12 @@ function range(s: BodeSpec): { lo: number; hi: number } {
 	return { lo: 10 ** lo, hi: 10 ** hi };
 }
 
-/** First frequency where the exact magnitude has fallen 3 dB below the DC value. */
+/** First frequency where the exact magnitude has fallen to half power (3.01 dB) below the DC value. */
+const HALF_POWER_DB = 10 * Math.log10(2);
+
 function f3db(s: BodeSpec): number | undefined {
 	const { lo, hi } = range(s);
-	const target = 20 * Math.log10(s.gain) - 3;
+	const target = 20 * Math.log10(s.gain) - HALF_POWER_DB;
 	const N = 4000;
 	const l0 = Math.log10(lo);
 	const l1 = Math.log10(hi);
@@ -89,7 +91,7 @@ export function solveBode(s: BodeSpec): Solution {
 	if (f !== undefined) {
 		values.f3db = f;
 		values.phase_f3db = phaseDeg(s, f);
-		lines.push(`−3 dB (${sig(dc - 3)} dB) at ${sig(f)} ${s.unit}, phase ${sig(values.phase_f3db)}°`);
+		lines.push(`−3 dB (${sig(dc - HALF_POWER_DB)} dB) at ${sig(f)} ${s.unit}, phase ${sig(values.phase_f3db)}°`);
 	} else warnings.push(`The magnitude never falls 3 dB below its low-frequency value (${sig(dc)} dB), so there is no −3 dB point.`);
 	return { values, lines, warnings };
 }
@@ -184,7 +186,7 @@ export function drawBode(s: BodeSpec, sol: Solution, theme: Theme, id: string): 
 	const f3 = sol.values.f3db;
 	if (f3 !== undefined) {
 		const x = X(f3);
-		const y = YM(sol.values.dc_db! - 3);
+		const y = YM(sol.values.dc_db! - HALF_POWER_DB);
 		sc.dot(x, y, 4.5);
 		sc.text(x - 8, y + 18, `−3 dB at ${sig(f3)} ${s.unit}`, { anchor: "end", small: true });
 		const yp = YP(sol.values.phase_f3db!);

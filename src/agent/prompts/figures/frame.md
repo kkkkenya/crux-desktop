@@ -5,7 +5,7 @@ Use `frame` for continuous or statically indeterminate beams, beams with interna
 ## Fields and units
 
 - `"kind":"frame"`, `"unit"` (`m` default, `cm`, `mm`), `"force_unit"` (`kN` default, `N`, `MN`).
-- Stiffness (omit for relative `EI = 1`): `"E"` in **GPa** (e.g. `200`) and `"I"` in `unit^4` (e.g. `1e-4`), or `"EI"` in `force_unit·unit²` (e.g. `10000`). Optional `"A"` in `unit²`. Any member may override `E`, `I`, `EI`, `A`.
+- Stiffness (omit for relative `EI = 1`): `"E"` in **GPa** (e.g. `200`) and `"I"` in `unit^4` (e.g. `1e-4`), or `"EI"` in `force_unit·unit²` (e.g. `10000`). Optional `"A"` in `unit²`. Members may set `A`, `EI`, or `E` and `I`. With a frame `EI`, "2I" is that member's `EI` doubled; `I` alone is a ratio only without `E`/`EI`.
 - `"nodes"`: `{"A":[0,0],"B":[6,0],"C":[12,0]}` (2–32 nodes in `unit`).
 - `"members"`: `[{"from":"A","to":"B"},{"from":"B","to":"C","I":2e-4}]` (non-zero length; default `"id"` is `from+to`).
 - `"supports"`: `{"A":"fixed","B":"roller","C":"pin"}` (`fixed`: x,y,θ; `pin`: x,y; `roller`: y).

@@ -271,7 +271,9 @@ function computeBusBaseKV(s: PowersysSpec): Map<string, number> {
 			adj.get(el.from)!.push({ to: el.to, ratio: 1 });
 			adj.get(el.to)!.push({ to: el.from, ratio: 1 });
 		} else if (el.type === "transformer") {
-			const ratio = el.kV ? el.kV[1] / el.kV[0] : 1;
+			// No "kV" means an unknown ratio: no base voltage crosses it.
+			if (!el.kV) continue;
+			const ratio = el.kV[1] / el.kV[0];
 			adj.get(el.from)!.push({ to: el.to, ratio });
 			adj.get(el.to)!.push({ to: el.from, ratio: 1 / ratio });
 		}
@@ -344,7 +346,7 @@ function computeAnalysis(s: PowersysSpec): PowersysAnalysis {
 			const vBase = busKV.get(el.from);
 			if (el.mode === "ohm") {
 				if (vBase === undefined) {
-					throw new SpecError(`line "${el.id}" is given in ohms ("X"), so a base "kV" is needed on "base", a generator, or a transformer.`);
+					throw new SpecError(`line "${el.id}" is given in ohms ("X"), so its base "kV" must be known: give it on "base", a generator, or every transformer in between.`);
 				}
 				const Zbase = (vBase * vBase) / Sbase;
 				puElements.push({ el, rPu: el.r / Zbase, xPu: el.x / Zbase });

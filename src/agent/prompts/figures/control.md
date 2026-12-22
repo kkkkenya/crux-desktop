@@ -21,7 +21,7 @@ Use `control` for LTI feedback control: root locus, Nyquist plots, closed-loop s
 - **Negative feedback**: loop $L(s)=K\,G(s)H(s)$, closed-loop $T(s)=\frac{K\,G(s)}{1+K\,G(s)H(s)}$, characteristic eq. $D_L(s)+K\,N_L(s)=0$.
 - **Stability**: right half-plane is $\operatorname{Re}(s)>0$ (`n_rhp` poles).
 - **Nyquist**: `N_enc` counts **clockwise** encirclements of $-1+j0$, so $Z=N_{\text{enc}}+P$.
-- **Margins**: `GM_db` $=-20\log_{10}|L(j\omega_{pc})|$ (dB, $>0$ when $|L|<1$ at $-180^\circ$); `PM` $=180^\circ+\angle L(j\omega_{gc})$ (deg).
+- **Margins**: `GM_db` $=-20\log_{10}|L(j\omega_{pc})|$ (dB, $>0$ when $|L|<1$ at $-180^\circ$); `PM` $=180^\circ+\angle L(j\omega_{gc})$ (deg). With several crossovers, the margin nearest zero.
 - **Step**: `OS` (%), `tr` 10–90% rise time (s), `tp` peak time (s), `ts` 2% settling time (s), `ess` $=1-y_{ss}$.
 
 ## Values for `claimed`

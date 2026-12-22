@@ -19,6 +19,10 @@ export interface InclineSpec {
 	g: number;
 }
 
+const RESERVED_LABELS = ["W", "N", "a", "a_up", "Fmax", "D", "m", "F_f"];
+/** The friction force's name on the figure; "F_f" when the applied force is the one called "F". */
+const frictionName = (s: InclineSpec) => (s.applied?.label === "F" ? "F_f" : "F");
+
 export function parseIncline(raw: Raw): InclineSpec {
 	const angle = num(raw, "angle", { min: 0, max: 90, open: true });
 	const mass = raw.mass === undefined ? undefined : num(raw, "mass", { min: 0, open: true });
@@ -28,6 +32,7 @@ export function parseIncline(raw: Raw): InclineSpec {
 	const mu_k = optNum(raw, "mu_k", { min: 0 });
 	const mu = optNum(raw, "mu", { min: 0 });
 	if (mu !== undefined && mu_s === undefined) mu_s = mu;
+	if (mu_s !== undefined && mu_k !== undefined && mu_k > mu_s) throw new SpecError(`"mu_k" (${mu_k}) cannot exceed "mu_s" (${mu_s}).`);
 	let applied: InclineSpec["applied"];
 	if (raw.applied !== undefined && raw.applied !== null) {
 		if (!isObj(raw.applied)) throw new SpecError(`"applied" must be an object like {"value":20,"dir":"up-slope"}.`);
@@ -36,6 +41,7 @@ export function parseIncline(raw: Raw): InclineSpec {
 			dir: oneOf(raw.applied, "dir", ["up-slope", "down-slope", "horizontal"] as const, "up-slope"),
 			label: str(raw.applied, "label", "P"),
 		};
+		if (RESERVED_LABELS.includes(applied.label)) throw new SpecError(`"applied.label" cannot be "${applied.label}", which names a solved value. Use "P" or "F".`);
 	}
 	return { kind: "incline", angle, mass, weight, mu_s, mu_k, applied, g: num(raw, "g", { min: 0, open: true, def: G }) };
 }
@@ -81,14 +87,16 @@ export function solveIncline(s: InclineSpec): Solution {
 	// friction opposes the (likely) motion: the sign of D
 	const fUp = D === 0 ? 0 : -Math.sign(D) * F;
 	const values: Record<string, number> = { W, N, F, a: Math.abs(a), a_up: a, Fmax, D, m };
-	if (s.applied) values[s.applied.label] = P;
+	const Ff = frictionName(s);
+	values[Ff] = F;
+	if (s.applied && !(s.applied.label in values)) values[s.applied.label] = P;
 	const lines: string[] = [`W = ${sig(W)} N, N = ${sig(N)} N`];
 	if (mus === undefined) {
 		lines.push(slips ? `smooth surface: a = ${sig(Math.abs(a))} m/s2 ${a > 0 ? "up" : "down"} the slope` : "balanced along the slope");
 	} else if (!slips) {
-		lines.push(`friction needed ${sig(F)} N <= available ${sig(Fmax)} N: stays at rest, F = ${sig(F)} N ${fUp > 0 ? "up" : "down"} the slope`);
+		lines.push(`friction needed ${sig(F)} N <= available ${sig(Fmax)} N: stays at rest, ${Ff} = ${sig(F)} N ${fUp > 0 ? "up" : "down"} the slope`);
 	} else {
-		lines.push(`friction needed exceeds available ${sig(Fmax)} N: slips ${a > 0 ? "up" : "down"} the slope, F = ${sig(F)} N, a = ${sig(Math.abs(a))} m/s2`);
+		lines.push(`friction needed exceeds available ${sig(Fmax)} N: slips ${a > 0 ? "up" : "down"} the slope, ${Ff} = ${sig(F)} N, a = ${sig(Math.abs(a))} m/s2`);
 	}
 	return { values, lines, warnings: [] };
 }
@@ -198,7 +206,7 @@ export function drawIncline(s: InclineSpec, sol: Solution, theme: Theme, id: str
 	type Arrow = { dx: number; dy: number; mag: number; text: string; cls: "force" | "reaction" };
 	const arrows: Arrow[] = [{ dx: 0, dy: 1, mag: W, text: s.weight !== undefined ? `W = ${sig(W)} N` : `W = mg = ${sig(W)} N`, cls: "force" }];
 	arrows.push({ dx: n[0], dy: n[1], mag: N, text: `N = ${sig(N)} N`, cls: "reaction" });
-	if (F > 1e-9 && fUp !== 0) arrows.push({ dx: u[0] * Math.sign(fUp), dy: u[1] * Math.sign(fUp), mag: F, text: `F = ${sig(F)} N`, cls: "reaction" });
+	if (F > 1e-9 && fUp !== 0) arrows.push({ dx: u[0] * Math.sign(fUp), dy: u[1] * Math.sign(fUp), mag: F, text: `${frictionName(s)} = ${sig(F)} N`, cls: "reaction" });
 	if (s.applied && P > 0) {
 		const d = s.applied.dir === "up-slope" ? u : s.applied.dir === "down-slope" ? ([-u[0], -u[1]] as [number, number]) : ([1, 0] as [number, number]);
 		arrows.push({ dx: d[0], dy: d[1], mag: P, text: `${s.applied.label} = ${sig(P)} N`, cls: "force" });

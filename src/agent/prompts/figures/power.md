@@ -12,7 +12,7 @@ Use `power` for the AC power triangle ($P$, $Q$, $S$, power factor, phase angle 
   - `"S"`: apparent power (`> 0`)
   - `"pf"`: power factor (`0` to `1`)
 - `"leading"`: boolean (default `false` = lagging/inductive; set `true` for leading/capacitive)
-- `"correct_to"`: target lagging power factor (`0 < correct_to < 1`, optional) to compute the shunt capacitor's reactive power `Qc` and draw the corrected triangle dashed
+- `"correct_to"`: target lagging power factor (`0 < correct_to <= 1`, optional) to compute the shunt capacitor's reactive power `Qc` and draw the corrected triangle dashed
 
 ## Sign conventions
 

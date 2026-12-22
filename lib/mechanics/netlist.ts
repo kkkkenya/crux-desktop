@@ -560,22 +560,50 @@ function solveTransient(spec: NetlistSpec): TransientResult | null {
 
 // ---------------------------------------------------------------- mesh helper
 
+/** Each element of a closed loop with +1 if the listed direction walks it n[0] to n[1], else -1; null if the list is not one loop. */
+function walkLoop(ids: readonly string[], byId: Map<string, NetlistElement>): { el: NetlistElement; dir: 1 | -1 }[] | null {
+	const els = ids.map((id) => byId.get(id)!);
+	if (els.length < 3 || new Set(ids).size !== ids.length || els.some((e) => e.n.length !== 2)) return null;
+	for (const start of els[0]!.n) {
+		let at = start;
+		const seen = new Set<string>();
+		const walk: { el: NetlistElement; dir: 1 | -1 }[] = [];
+		for (const el of els) {
+			const dir = el.n[0] === at ? 1 : el.n[1] === at ? -1 : 0;
+			if (!dir || seen.has(at)) break;
+			seen.add(at);
+			walk.push({ el, dir });
+			at = el.n[dir === 1 ? 1 : 0]!;
+		}
+		if (walk.length === els.length && at === start) return walk;
+	}
+	return null;
+}
+
 function meshEquationLines(spec: NetlistSpec, mna: MNAResult): string[] {
 	if (spec.method !== "mesh") return [];
 	const byId = new Map(spec.elements.map((e) => [e.id, e]));
 	if (spec.meshes && spec.meshes.length > 0) {
 		return spec.meshes.slice(0, 2).map((m) => {
 			let rSum = 0;
-			let vSum = 0;
 			for (const eid of m.elements) {
 				const el = byId.get(eid);
-				if (!el) continue;
-				if (el.type === "R") rSum += el.value!;
-				if (el.type === "V") vSum += el.value!;
+				if (el?.type === "R") rSum += el.value!;
 			}
-			const first = m.elements[0]!;
-			const im = mna.I(first).re;
-			return `${m.id} (${m.elements.join(",")}): ΣR=${eng(rSum, "Ω")}, ΣV=${eng(vSum, "V")}, I≈${eng(im, "A")}`;
+			let line = `${m.id} (${m.elements.join(",")}): ΣR=${eng(rSum, "Ω")}`;
+			const walk = spec.ac ? null : walkLoop(m.elements, byId);
+			if (!walk) return line;
+			if (walk.every(({ el }) => el.type === "R" || el.type === "V" || (el.type === "switch" && el.closed))) {
+				const rise = walk.reduce((sum, { el, dir }) => (el.type === "V" ? sum - dir * el.value! : sum), 0);
+				line += `, ΣV=${eng(rise, "V")}`;
+			}
+			// The mesh current is the current of an element no other mesh shares; those must all agree.
+			const own = walk
+				.filter(({ el }) => spec.meshes!.every((o) => o === m || !o.elements.includes(el.id)))
+				.map(({ el, dir }) => dir * mna.I(el.id).re);
+			const im = own[0];
+			if (im !== undefined && own.every((i) => Math.abs(i - im) <= 1e-9 * Math.max(1, Math.abs(im)))) line += `, I≈${eng(im, "A")}`;
+			return line;
 		});
 	}
 	return [];

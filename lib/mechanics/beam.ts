@@ -744,7 +744,7 @@ function drawSection(s: BeamSpec, theme: Theme, id: string): Figure {
 	if (s.support === "cantilever" && r.xr < L - eps) {
 		const ccw = r.MR >= 0;
 		sc.arc(X(r.xr), 0, 26, ccw ? -130 : 130, ccw ? 130 : -130, "curve", true);
-		sc.text(X(r.xr) - 34, 0, `M_A = ${sig(Math.abs(r.MR))} ${mu}`, { anchor: "end", small: true, accent: true });
+		sc.text(X(r.xr) - 34, 0, `M_${r.ups[0]?.name ?? "A"} = ${sig(Math.abs(r.MR))} ${mu}`, { anchor: "end", small: true, accent: true });
 	}
 	// the internal forces on the cut face, in their positive directions
 	const V = shearAt(s, L, "-");
@@ -853,7 +853,7 @@ export function drawBeam(s: BeamSpec, _sol: Solution, theme: Theme, id: string):
 		const x = X(r.xr);
 		const ccw = r.MR >= 0;
 		sc.arc(x, yb, 26, ccw ? -130 : 130, ccw ? 130 : -130, "curve", true);
-		sc.text(x + (r.xr === 0 ? -34 : 34), yb, `M_A = ${sig(Math.abs(r.MR))} ${mu}`, { anchor: r.xr === 0 ? "end" : "start", small: true, accent: true });
+		sc.text(x + (r.xr === 0 ? -34 : 34), yb, `M_${r.ups[0]?.name ?? "A"} = ${sig(Math.abs(r.MR))} ${mu}`, { anchor: r.xr === 0 ? "end" : "start", small: true, accent: true });
 		sc.line(x, top - 24, x, bot + 24, "ghost");
 	}
 	// chained dimension line

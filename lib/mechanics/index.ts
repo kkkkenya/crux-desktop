@@ -90,7 +90,8 @@ export function compareClaimed(claimed: Record<string, number>, solution: Soluti
 	for (const [key, c] of Object.entries(claimed)) {
 		const v = solution.values[key];
 		if (v === undefined) continue;
-		const ok = Math.abs(c) === Math.abs(v) || Math.abs(Math.abs(c) - Math.abs(v)) <= Math.max(0.006 * Math.abs(v), 1e-9);
+		// Signed: compression for tension, or a reaction the wrong way, is a wrong answer.
+		const ok = Math.abs(c - v) <= Math.max(0.006 * Math.abs(v), 1e-9);
 		if (!ok) out.push({ key, claimed: c, solved: v });
 	}
 	return out;

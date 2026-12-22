@@ -234,6 +234,8 @@ export function parseGraph(raw: Raw): GraphSpec {
 		};
 	}
 
+	if (flywheel) radiansPer(x);
+
 	return { kind: "graph", x, y, params, curves, marks, ...(area ? { area } : {}), ...(flywheel ? { flywheel } : {}) };
 }
 
@@ -387,6 +389,15 @@ function simpson(f: (x: number) => number, from: number, to: number, slices: num
 		sum += (i % 2 === 1 ? 4 : 2) * y;
 	}
 	return (sum * h) / 3;
+}
+
+/** Radians in one unit of the crank-angle axis; torque integrates to joules only over radians. */
+function radiansPer(x: { unit: string; min: number; max: number }): number {
+	const unit = x.unit.trim().toLowerCase();
+	if (["deg", "degree", "degrees", "°"].includes(unit)) return Math.PI / 180;
+	// No unit means radians, unless the range is longer than any engine cycle (4π).
+	if (["rad", "radian", "radians"].includes(unit) || (!unit && x.max - x.min <= 4 * Math.PI + 0.01)) return 1;
+	throw new SpecError(`"flywheel" needs the crank angle "x.unit" to be "rad" or "deg".`);
 }
 
 function unitSuffix(unit: string): string {
@@ -544,6 +555,9 @@ export function solveGraph(s: GraphSpec): Solution {
 				if (eCur > eMax) eMax = eCur;
 				if (eCur < eMin) eMin = eCur;
 			}
+			const perUnit = radiansPer(s.x);
+			eMax *= perUnit;
+			eMin *= perUnit;
 			const dE = eMax - eMin;
 			const omega = (s.flywheel.rpm * 2 * Math.PI) / 60;
 			const I = dE / (omega * omega * s.flywheel.Cs);

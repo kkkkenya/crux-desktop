@@ -360,6 +360,21 @@ export function parseFrame(raw: Raw): FrameSpec {
 		}
 	}
 
+	// Stiffness must be unambiguous: a missing or half-given value would silently become 1.
+	const physical = EI !== undefined || E !== undefined || anyMemberPhysicalEI;
+	for (const m of members) {
+		if (m.EI !== undefined) continue;
+		if (EI !== undefined) {
+			if ((m.E === undefined) !== (m.I === undefined)) {
+				throw new SpecError(`Member "${m.id}" gives only "E" or "I" but the frame gives "EI". Give the member its own "EI" (twice the frame's for "2I").`);
+			}
+		} else if ((m.E ?? E) !== undefined) {
+			if ((m.I ?? I) === undefined) throw new SpecError(`Member "${m.id}" has "E" but no "I". Give "I" in unit^4, or "EI".`);
+		} else if (physical) {
+			throw new SpecError(`Member "${m.id}" has no "EI" or "E" while other members do. Give every member its stiffness, or use "I" ratios only.`);
+		}
+	}
+
 	const method = oneOf(raw, "method", ["stiffness", "moment_distribution", "slope_deflection"] as const, "stiffness");
 	const bmdSide = oneOf(raw, "bmd_side", ["tension", "compression"] as const, "tension");
 	const sfd = optBool(raw, "sfd", false);

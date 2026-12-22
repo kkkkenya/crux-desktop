@@ -13,7 +13,7 @@ Use `graph` for any x-y curve from a formula or tabulated data: motion graphs, r
   - `"points"`: data table `[[0,0],[1,200],...]` (2–80 `[x,y]` pairs).
 - `"marks"` (0–12 points read off a curve): `[{"key":"P","x":1.5,"label":"P","curve":0}]` (`curve` defaults to `0`).
 - `"area"`: `{"from":0,"to":2,"curve":0}` shades and integrates (Simpson's rule).
-- `"flywheel"`: `{"rpm":300,"Cs":0.02}` for a turning-moment diagram — curve 0 must be torque (N·m) vs crank angle `x` in **radians** over one cycle; computes `T_mean`, `E_max`, `E_min`, `dE` (J), and `I` (kg·m²).
+- `"flywheel"`: `{"rpm":300,"Cs":0.02}` for a turning-moment diagram — curve 0 must be torque (N·m) vs crank angle `x` over one cycle, with `x.unit` `"rad"` (formulas use `sin`) or `"deg"` (use `sind`); computes `T_mean`, `E_max`, `E_min`, `dE` (J), and `I` (kg·m²).
 
 ## Sign conventions
 

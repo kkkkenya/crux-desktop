@@ -39,7 +39,8 @@ export function parsePower(raw: Raw): PowerSpec {
 	}
 	const given = [P, Q, S, pf].filter((v) => v !== undefined).length;
 	if (given < 2) throw new SpecError(`give any two of "P", "Q", "S", "pf" (for example {"P":8,"Q":6,"unit":"kW"}).`);
-	const correct_to = optNum(raw, "correct_to", { min: 0, max: 1, open: true });
+	const correct_to = optNum(raw, "correct_to", { min: 0, max: 1 });
+	if (correct_to === 0) throw new SpecError(`"correct_to" must be greater than 0.`);
 	const spec: PowerSpec = { kind: "power", P, Q, S, pf, leading, unit, correct_to };
 	derive(spec); // throws a SpecError when the pair cannot make a triangle
 	return spec;
@@ -104,10 +105,14 @@ export function solvePower(s: PowerSpec): Solution {
 		const tan2 = Math.tan(Math.acos(s.correct_to));
 		const Qc = t.P * (tan1 - tan2);
 		values.Qc = Qc;
-		values.Q_new = t.P * tan2;
-		values.S_new = t.P / s.correct_to;
-		if (Qc < 0) warnings.push(`The power factor is already better than ${s.correct_to}; no capacitor is needed.`);
-		else lines.push(`Qc = P(tanφ1 − tanφ2) = ${sig(Qc)} ${u.q} brings pf to ${s.correct_to}; S falls to ${sig(values.S_new)} ${u.s}`);
+		const needed = Qc > 1e-9 * t.S;
+		if (needed) {
+			values.Q_new = t.P * tan2;
+			values.S_new = t.P / s.correct_to;
+		}
+		if (s.leading && t.pf < s.correct_to) warnings.push(`The load is leading, so a capacitor would lower the power factor further; it needs inductive compensation.`);
+		else if (!needed) warnings.push(`The power factor already meets ${s.correct_to}; no capacitor is needed.`);
+		else lines.push(`Qc = P(tanφ1 − tanφ2) = ${sig(Qc)} ${u.q} brings pf to ${s.correct_to}; S falls to ${sig(t.P / s.correct_to)} ${u.s}`);
 	}
 	return { values, lines, warnings };
 }
@@ -118,7 +123,7 @@ export function drawPower(s: PowerSpec, sol: Solution, theme: Theme, id: string)
 	const sc = new Scene();
 	const sgn = s.leading ? -1 : 1;
 	const Qc = sol.values.Qc;
-	const corrected = Qc !== undefined && Qc > 0;
+	const corrected = sol.values.Q_new !== undefined;
 	const Q2 = corrected ? sol.values.Q_new! : 0;
 	const k = Math.min(260 / Math.max(t.P, 1e-9), 230 / Math.max(t.Q, 1e-9));
 	const x0 = 110;
@@ -158,12 +163,12 @@ export function powerControls(s: PowerSpec): Control[] {
 	const t = derive(s);
 	const floor2 = Math.floor(t.pf * 100) / 100;
 	const out: Control[] = [{ key: "pf", label: "Power factor", min: Math.min(0.3, floor2), max: 1, step: 0.01, value: Number(t.pf.toFixed(2)), unit: "" }];
-	if (s.correct_to !== undefined) out.push({ key: "correct_to", label: "Corrected pf", min: Math.min(0.8, floor2), max: 0.999, step: 0.001, value: s.correct_to, unit: "" });
+	if (s.correct_to !== undefined) out.push({ key: "correct_to", label: "Corrected pf", min: Math.min(0.8, floor2), max: 1, step: 0.001, value: s.correct_to, unit: "" });
 	return out;
 }
 
 export function applyPower(s: PowerSpec, key: string, v: number): PowerSpec {
-	if (key === "correct_to") return { ...s, correct_to: Math.min(0.999, Math.max(0.01, v)) };
+	if (key === "correct_to") return { ...s, correct_to: Math.min(1, Math.max(0.01, v)) };
 	if (key === "pf") {
 		const t = derive(s);
 		return { ...s, P: t.P, Q: undefined, S: undefined, pf: Math.min(1, Math.max(0.05, v)) };

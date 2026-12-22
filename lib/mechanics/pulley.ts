@@ -77,6 +77,7 @@ export function parsePulley(raw: Raw): PulleySpec {
 		mu_s: optNum(raw, "mu_s", { min: 0 }) ?? mu,
 		mu_k: optNum(raw, "mu_k", { min: 0 }),
 	};
+	if (base.mu_s !== undefined && base.mu_k !== undefined && base.mu_k > base.mu_s) throw new SpecError(`"mu_k" (${base.mu_k}) cannot exceed "mu_s" (${base.mu_s}).`);
 	if (kase === "two-cable") {
 		const mass = num(raw, "mass", { min: 0, open: true });
 		const alpha = num(raw, "alpha", { min: 0, max: 90, open: true });
@@ -106,6 +107,23 @@ function solveFriction(drive: number, Ntot: number, M: number, mus: number | und
 	if (Math.abs(drive) <= mus * Ntot + 1e-9) return { aSigned: 0, f: Math.abs(drive), atRest: true };
 	const f = muk * Ntot;
 	return { aSigned: (drive - Math.sign(drive) * f) / M, f, atRest: false };
+}
+
+/** The factor on every mass that brings the largest cable tension to `limit` (N). */
+function massScaleFor(s: PulleySpec, limit: number): number {
+	const tension = (k: number) => {
+		const v = solvePulley({ ...s, m1: s.m1 * k, m2: s.m2 * k, m3: s.m3 * k, area: undefined }).values;
+		return Math.max(v.T ?? 0, v.T1 ?? 0, v.T2 ?? 0, v.T3 ?? 0);
+	};
+	let lo = 0;
+	let hi = 1;
+	while (tension(hi) < limit && hi < 1e12) [lo, hi] = [hi, hi * 2];
+	for (let i = 0; i < 80; i++) {
+		const mid = (lo + hi) / 2;
+		if (tension(mid) < limit) lo = mid;
+		else hi = mid;
+	}
+	return hi;
 }
 
 export function solvePulley(s: PulleySpec): Solution {
@@ -262,7 +280,8 @@ export function solvePulley(s: PulleySpec): Solution {
 		values.sigma = st.working;
 		values.fos = st.fos;
 		lines.push(`cable stress = T/A = ${sig(st.working)} MPa against ${s.material.kind} ${sig(s.material.value)} MPa: FoS = ${sig(st.fos)}`);
-		const k = st.fos;
+		// A heavy pulley's inertia does not grow with the masses, so tension is not proportional to them.
+		const k = s.pulley ? massScaleFor(s, st.fos * Tmax) : st.fos;
 		const ms =
 			s.case === "two-cable"
 				? `m = ${sig(s.mass * k)} kg`
@@ -270,7 +289,7 @@ export function solvePulley(s: PulleySpec): Solution {
 					? `m₁ = ${sig(s.m1 * k)} kg, m₂ = ${sig(s.m2 * k)} kg, m₃ = ${sig(s.m3 * k)} kg`
 					: `m₁ = ${sig(s.m1 * k)} kg, m₂ = ${sig(s.m2 * k)} kg`;
 		sol.breaking = `FoS = 1 when every mass is x${sig(k)}: ${ms} (cable tension ${sig(Tmax * k)} N)`;
-		values.breakingScale = k;
+		values.breakingScale = st.breakingScale = k;
 	} else if (s.area !== undefined || s.material) {
 		sol.warnings.push(`give both "cable" and "material" to get the factor of safety.`);
 	}

@@ -14,7 +14,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useIsCodeFenceIncomplete } from "streamdown";
 import { CopyCorner } from "@/components/md-blocks";
-import { analyze, applyControls, controlsFor, parseFbd } from "@/lib/mechanics";
+import { analyze, applyControls, compareClaimed, controlsFor, parseFbd } from "@/lib/mechanics";
 import type { Analysis, Control, Theme } from "@/lib/mechanics";
 import { hash } from "@/lib/mechanics/util";
 
@@ -219,7 +219,7 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 			))}
 			{a.mismatches.length > 0 && (
 				<p data-testid="md-fbd-mismatch" role="alert" className="mx-auto mt-2 max-w-xl rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-					The text and the solver disagree: {a.mismatches.map((m) => `${m.key} is stated as ${m.claimed}, Crux gets ${Number(m.solved.toPrecision(4))}`).join("; ")}.
+					{a.mismatches.every((m) => compareClaimed({ [m.key]: -m.claimed }, a.solution).length === 0) ? "Check the direction" : "The text and the solver disagree"}: {a.mismatches.map((m) => `${m.key} is stated as ${m.claimed}, Crux gets ${Number(m.solved.toPrecision(4))}`).join("; ")}.
 				</p>
 			)}
 		</div>

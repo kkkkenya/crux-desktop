@@ -19,7 +19,7 @@ Use `incline` for a block on an inclined plane with weight, normal reaction, fri
 
 ## Values for `claimed`
 
-Add `"claimed": {...}` with any numbers your text states: `W`, `N`, `F` (actual friction magnitude), `Fmax` ($\mu_s N$), `a`, `a_up`, `D`, `m`, and the applied-force label (`P` by default).
+Add `"claimed": {...}` with any numbers your text states: `W`, `N`, `F` (actual friction magnitude), `Fmax` ($\mu_s N$), `a`, `a_up`, `D`, `m`, and the applied-force label (`P` by default). If that label is `"F"`, friction is named `F_f`; labels naming other solved values are refused.
 
 ## Examples
 

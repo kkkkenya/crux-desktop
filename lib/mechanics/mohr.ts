@@ -196,6 +196,10 @@ export function parseMohr(raw: Raw): MohrSpec {
 		throw new SpecError(`Give either "sx" and "sy" or principal stresses "s1" and "s3", not both.`);
 	}
 
+	if (envelope && convention === "tension_positive") {
+		throw new SpecError(`"envelope" needs "convention": "compression_positive" (the soil default).`);
+	}
+
 	if (hasXY) {
 		if (sx === undefined) throw new SpecError(`"sx" is missing (give both "sx" and "sy").`);
 		if (sy === undefined) throw new SpecError(`"sy" is missing (give both "sx" and "sy").`);
@@ -332,6 +336,8 @@ function unitSuffix(u: string): string {
 	return u ? ` ${u}` : "";
 }
 
+const tauAxisDown = (s: MohrSpec) => !s.envelope && s.shear === "clockwise_positive";
+
 function signSummary(s: MohrSpec): string {
 	const norm =
 		s.convention === "tension_positive"
@@ -339,8 +345,10 @@ function signSummary(s: MohrSpec): string {
 				? "tension/extension positive"
 				: "tension positive"
 			: "compression positive";
-	const sh = s.shear === "clockwise_positive" ? "shear clockwise positive" : "shear counter-clockwise positive";
-	return s.strain ? `Sign: ${norm}, ${sh} (vertical axis γ/2).` : `Sign: ${norm}, ${sh}.`;
+	// "shear" only chooses which way the circle's vertical axis points; the input's sign follows the element.
+	const shear = `${s.strain ? "γxy" : "τxy"} positive as ${s.convention === "tension_positive" ? "+y" : "-y"} on the +x face`;
+	const axis = `circle ${s.strain ? "γ/2" : "τ"} axis drawn ${tauAxisDown(s) ? "downward" : "upward"}`;
+	return `Sign: ${norm}, ${shear}; ${axis}.`;
 }
 
 export function solveMohr(s: MohrSpec): Solution {
@@ -393,7 +401,7 @@ export function solveMohr(s: MohrSpec): Solution {
 	}
 
 	lines.push(`C = ${minus(sig(st.C))}${u}, R = ${sig(st.R)}${u}`);
-	lines.push(`σ₁ = ${minus(sig(st.p1))}${u}, σ₂ = ${minus(sig(st.p2))}${u}, τmax = ${sig(st.R)}${u}, θp = ${minus(sig(st.thetap))}°`);
+	lines.push(`σ₁ = ${minus(sig(st.p1))}${u}, σ₂ = ${minus(sig(st.p2))}${u}, in-plane τmax = ${sig(st.R)}${u}, θp = ${minus(sig(st.thetap))}°`);
 	if (s.theta !== undefined) {
 		lines.push(`At θ = ${minus(sig(s.theta))}°: σn = ${minus(sig(st.vn))}${u}, τn = ${minus(sig(st.tn))}${u}`);
 	}
@@ -611,7 +619,8 @@ function drawElement(
 	drawNormalPair(ny, vx, vy);
 
 	if (Math.abs(shearVal) > HYDRO_TOL) {
-		const sg = shearVal > 0 ? 1 : -1;
+		// Compression positive flips the whole tensor, shear included.
+		const sg = (shearVal > 0 ? 1 : -1) * outSign;
 		const off = h + 6;
 		const sHalf = 11;
 		const shArrow = (x1: number, y1: number, x2: number, y2: number) => {
@@ -694,7 +703,7 @@ export function drawMohr(s: MohrSpec, _sol: Solution, theme: Theme, id: string):
 
 	const isSoil = !!s.envelope;
 	const isSoilPrincipal = isSoil && (s.inputMode === "s3_fail" || s.inputMode === "principal");
-	const tauDown = !isSoil && s.shear === "clockwise_positive";
+	const tauDown = tauAxisDown(s);
 
 	const symN = s.strain ? "ε" : "σ";
 	const symT = s.strain ? "γ/2" : "τ";

@@ -16,6 +16,7 @@ import { MessageResponse } from "../components/ai-elements/message.tsx";
 import { createSolutionTool } from "../src/agent/tools/solution.ts";
 import { replaceFbdBlocks } from "../lib/mechanics/html.ts";
 import { FbdBlock } from "../components/fbd-block.tsx";
+import { REGISTRY } from "../lib/mechanics/registry.ts";
 
 const require = createRequire(import.meta.url);
 const { solutionProblems } = require("../electron/solution-page.cjs");
@@ -68,6 +69,14 @@ describe("md-blocks: fbd fence", () => {
 		assert.ok(html.includes('data-testid="md-fbd-mismatch"'));
 		assert.match(html, /N is stated as 49\.05, Crux gets 42\.48/);
 		assert.ok(!render(fence('{"kind":"incline","angle":30,"mass":5,"mu_s":0.4,"claimed":{"N":42.5}}')).includes("md-fbd-mismatch"));
+	});
+
+	it("a right size with the other sign asks to check the direction, not a wrong number", () => {
+		const joint = (AB: number) => render(fence(`{"kind":"joint","members":[{"label":"AB","angle":225},{"label":"AC","angle":315}],"loads":[{"value":10,"angle":270}],"claimed":{"AB":${AB}}}`));
+		assert.match(joint(7.07), /Check the direction: AB is stated as 7\.07, Crux gets -7\.071/);
+		assert.ok(!joint(7.07).includes("disagree"));
+		assert.match(joint(9), /disagree: AB is stated as 9/);
+		assert.ok(!joint(-7.07).includes("md-fbd-mismatch"));
 	});
 
 	it("mermaid and ordinary code fences are untouched", () => {
@@ -124,16 +133,18 @@ describe("prompts teach the fbd fence", () => {
 		assert.ok(marking.includes("```fbd"), "names ```fbd");
 		assert.ok(!/draw each FBD with the `visual` tool/.test(marking), "the old instruction is gone");
 		for (const m of marking.match(/[^.\n]*`visual`[^.\n]*/g) ?? []) assert.match(m, /only|fallback/i, `visual is only a fallback: ${m}`);
-		for (const kind of ["incline", "beam", "pulley", "shaft", "joint"]) assert.ok(marking.includes(`\`${kind}\``), `teaches ${kind}`);
+		for (const d of REGISTRY) assert.match(marking, new RegExp(`^- ${d.kind}:`, "m"), `teaches ${d.kind}`);
+		assert.match(marking, /figure_spec/, "says where each kind's guide comes from");
 		assert.match(marking, /own weight/i, "self-weight rule");
 		assert.match(marking, /Friction acts parallel to the surface and opposes/, "friction direction rule");
 		assert.match(marking, /Isolate the body/, "isolating rule");
 	});
 
+	// each kind's own examples are solved by figure-guides.test.ts; this covers the ones in the shared prompts
 	it("every example spec in the prompt parses and solves", async () => {
 		const { runFbd } = await import("../lib/mechanics/index.ts");
-		const examples = [...marking.matchAll(/`(\{"kind":[^`]*\})`/g)].map((m) => m[1] as string);
-		assert.ok(examples.length >= 5, `found ${examples.length} examples`);
+		const examples = [...marking.matchAll(/```fbd\r?\n([\s\S]*?)```/g)].map((m) => m[1] as string);
+		assert.ok(examples.length >= 1, "the shared prompt shows an example");
 		for (const e of examples) {
 			const r = runFbd(e);
 			assert.ok(r.ok, `${e}: ${r.ok ? "" : r.error}`);

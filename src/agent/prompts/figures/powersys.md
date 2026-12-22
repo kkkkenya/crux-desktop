@@ -9,7 +9,7 @@ Use `powersys` for power-system per-unit conversion, one-line/reactance diagrams
 - `"buses"` (required): 1–8 unique bus name strings, e.g. `["1","2","3"]`.
 - `"elements"` (required): 1–12 items, each with optional unique `"label"` (defaults: `gen1`, `motor1`, `transformer1`, `line1`, …):
   - Gen / motor: `{"type":"gen"|"motor","bus":"1","S":50,"kV":11,"x":0.15}` (`S` MVA, opt `kV`, `x` pu on own rating, opt `r` pu).
-  - Transformer: `{"type":"transformer","from":"1","to":"2","S":100,"kV":[11,132],"x":0.1}` (`S` MVA, opt `[from_kV,to_kV]`, `x` pu on own rating, opt `r` pu).
+  - Transformer: `{"type":"transformer","from":"1","to":"2","S":100,"kV":[11,132],"x":0.1}` (`S` MVA, opt `[from_kV,to_kV]`, without which no base kV crosses it, `x` pu on own rating, opt `r` pu).
   - Line: `{"type":"line","from":"2","to":"3","X":20}` (`X`, opt `R` in $\Omega$) **or** `{"type":"line","from":"2","to":"3","x":0.12}` (`x` pu on system base, or with `"S"`/`"kV"`).
 - `"fault"` (optional): `{"bus":"3","type":"3ph"}` — symmetrical 3-phase fault at `"bus"`. Optional `"Vf"` (pu, default `1`), `"rf"`, `"xf"` (pu, default `0`).
 

@@ -887,7 +887,8 @@ function solveFrequency(
 			const zc = evalLoopJw(numL, denL, K, wc, delay);
 			const ph = deg(Math.atan2(zc.im, zc.re));
 			const pmCand = wrap180(180 + ph);
-			if (PM === undefined || pmCand < PM) {
+			// Several crossovers: the margin nearest zero, as MATLAB's margin() does.
+			if (PM === undefined || Math.abs(pmCand) < Math.abs(PM)) {
 				wgc = wc;
 				PM = pmCand;
 				gAtWgc = zc;
@@ -946,8 +947,8 @@ function solveFrequency(
 	let GM_db: number | undefined;
 	let gAtWpc: Complex | undefined;
 	if (pcCands.length > 0) {
-		// Pick the most critical phase crossover (smallest GM_db, i.e., largest |L(jwpc)|)
-		pcCands.sort((a, b) => a.gmDb - b.gmDb);
+		// The margin nearest 0 dB; a conditionally stable loop also has negative ones further away.
+		pcCands.sort((a, b) => Math.abs(a.gmDb) - Math.abs(b.gmDb));
 		wpc = pcCands[0]!.w;
 		GM_db = pcCands[0]!.gmDb;
 		gAtWpc = pcCands[0]!.z;

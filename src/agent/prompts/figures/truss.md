@@ -11,7 +11,7 @@ Use `truss` for whole planar pin-jointed trusses (roof, bridge, cantilever, dete
 - `"supports"` (required): `"pin"` (holds `x`, `y`) or `"roller"` (holds `y`, free in `x`), e.g. `{"A":"pin","C":"roller"}`. Mechanisms are refused.
 - `"loads"` (0–32 nodal loads): `[{"node":"D","Fx":0,"Fy":-20,"label":"P"}]` (at least `Fx` or `Fy`; no member loads or nodal moments).
 - `"section"` (optional): list of cut members, e.g. `["BC","BD","AD"]`; highlights the cut and shows the three-equation working.
-- `"E"`, `"A"` (optional): modulus and area in consistent units (`force_unit/unit²`, `unit²`; default `EA = 1`). Giving both `E` and `A` for all bars reports `dmax`.
+- `"E"`, `"A"` (optional): modulus and area in consistent units (`force_unit/unit²`, `unit²`; default `EA = 1`; an indeterminate truss needs each on every member or on none). Giving both `E` and `A` for all bars reports `dmax`.
 
 ## Sign conventions
 
