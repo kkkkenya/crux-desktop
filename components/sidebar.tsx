@@ -17,6 +17,7 @@ import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { createListLoader } from "@/lib/list-loader";
 import { fuzzyScore } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import type { ChatListItem } from "@/src/core";
@@ -467,29 +468,23 @@ function SessionsSidebar() {
 			.map((r) => r.c);
 	}, [chats, query, kindFilter]);
 
-	const refreshInFlightRef = useRef(false);
-	const refresh = useCallback(async () => {
-		// In-flight coalesce (S6): event bursts may land several refresh
-		// calls at once — one fetch serves them all; anything newer arrives
-		// with the next event's fetch.
-		if (refreshInFlightRef.current) return;
-		refreshInFlightRef.current = true;
-		try {
-			const res = await fetch("/api/chats", { cache: "no-store" });
+	// One request at a time, with a limit, retries and a last refresh for anything that
+	// changed meanwhile (lib/list-loader.ts). Until a real list arrives the sidebar says
+	// Loading: a refused or stuck request must never look like "No sessions yet".
+	const [loader] = useState(() => createListLoader<ChatListItem[]>({
+		load: async (signal) => {
+			const res = await fetch("/api/chats", { cache: "no-store", signal });
 			const d = (await res.json()) as { chats?: ChatListItem[] };
-			// Only a real list replaces the shown one: a refused or failed answer
-			// (a 403 while the window's trust header is not yet in place, a
-			// restarting server) used to leave the list stale until the next event,
-			// which looked like sessions disappearing. Retry shortly instead.
 			if (!res.ok || !Array.isArray(d.chats)) throw new Error(`chats ${res.status}`);
-			setChats(d.chats);
-		} catch {
-			setChats((prev) => prev ?? []);
-			setTimeout(() => void refreshRef.current(), 2000);
-		} finally {
-			refreshInFlightRef.current = false;
-		}
-	}, []);
+			return d.chats;
+		},
+		onList: setChats,
+	}));
+	useEffect(() => {
+		loader.start();
+		return () => loader.stop();
+	}, [loader]);
+	const refresh = loader.refresh;
 	const refreshRef = useRef(refresh);
 	refreshRef.current = refresh;
 	// Coming back to the window lands the server's list again: events missed

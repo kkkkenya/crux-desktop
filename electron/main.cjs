@@ -31,6 +31,7 @@ const { attachChatGPTChild, trustedSender, chatGPTControl } = require("./chatgpt
 const { createSubscriptions, loadSubscriptionSDK } = require("./subscriptions.cjs");
 const { attachSubscriptionChild, subscriptionControl } = require("./subscription-ipc.cjs");
 const { desktopAPIHeaders } = require("./desktop-api.cjs");
+const { waitUntilUp } = require("./server-ready.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { createCruxHub, cruxControl, attachCruxChild } = require("./crux-hub.cjs");
 const { activePatch, cleanOld, disablePatch } = require("./crux-patch.cjs");
@@ -267,21 +268,12 @@ function startServer(port) {
 	});
 }
 
-/** No "ready" event exists — poll until the server answers (docs-confirmed). */
-function waitUntilUp(url, tries = 150) {
-	return new Promise((resolve, reject) => {
-		const attempt = (n) => {
-			const req = http.get(url, (res) => {
-				res.resume();
-				resolve(res.statusCode !== undefined);
-			});
-			req.on("error", () => {
-				if (n <= 0) reject(new Error(`server never answered on ${url}`));
-				else setTimeout(() => attempt(n - 1), 200);
-			});
-		};
-		attempt(tries);
-	});
+// What the student sees while the server starts slowly (the first start after an update can take a minute or more).
+function showStarting() {
+	const page = `<!doctype html><meta charset="utf-8"><title>${DISPLAY_NAME}</title><body style="margin:0;height:100vh;display:grid;place-content:center;gap:8px;text-align:center;background:#120e0c;color:#eeeff1;font:16px Segoe UI,system-ui,sans-serif"><div role="status">Starting ${DISPLAY_NAME}</div><div style="font-size:13px;color:#b9aea3">The first start after an update can take a minute or two.</div></body>`;
+	const win = new BrowserWindow({ width: 420, height: 180, resizable: false, maximizable: false, title: DISPLAY_NAME, backgroundColor: "#120e0c", autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+	void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
+	return win;
 }
 
 function killServer() {
@@ -705,6 +697,7 @@ async function main() {
 	// spawn, no packaging, full HMR. The rest of this shell still applies
 	// (guards, menu, single instance).
 	const devUrl = process.env.LH_DEV_URL;
+	let slowStart, starting;
 	const url = devUrl ?? `http://127.0.0.1:${await freePort()}`;
 	if (!devUrl) {
 		desktopAPISecret = randomBytes(32).toString("hex");
@@ -736,10 +729,19 @@ async function main() {
 		log(`starting server: ${serverEntry()}${patch ? ` (update ${patch.version})` : ""}`);
 		log(`data dir: ${DATA_DIR()}${fs.existsSync(AUTH_FILE()) ? " · auth.json: present" : " · auth.json: ABSENT (no BYOK keys yet)"}`);
 		try {
-			await startServer(new URL(url).port);
-			await waitUntilUp(url);
+			slowStart = setTimeout(() => { starting = showStarting(); }, 2500);
+			await waitUntilUp(url, { child: await startServer(new URL(url).port) });
+			clearTimeout(slowStart);
 		} catch (err) {
-			if (!patch) throw err;
+			clearTimeout(slowStart);
+			if (!patch) {
+				// No window would ever open, and this process would block the next start: say so and end.
+				log(`the server did not start: ${err?.message ?? err}`);
+				killServer();
+				dialog.showErrorBox(DISPLAY_NAME, `${DISPLAY_NAME} could not start. Open it again. If it still does not start, restart the computer.`);
+				app.exit(1);
+				return;
+			}
 			// An update that does not start is switched off; the installed server takes over on the restart.
 			log(`update ${patch.version} did not start (${err?.message ?? err}); going back to the installed version`);
 			killServer();
@@ -928,7 +930,9 @@ async function main() {
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) reopenWindow();
 	});
-	createWindow(url);
+	const first = createWindow(url);
+	// Closed only once the real window shows: with no window at all, the app would quit.
+	if (starting) first.once("show", () => { if (!starting.isDestroyed()) starting.close(); });
 	log(`window open: ${url}`);
 	// Startup + 24h checks stay main-owned and read the current preference.
 	// No renderer subscription is required; late loads retrieve the snapshot.
