@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { pipeline } = require("node:stream/promises");
 
 const PAIR_MS = 10 * 60 * 1000;
 const COOKIE = "crux_phone";
@@ -275,28 +276,79 @@ async function downloadCloudflared(dir, onProgress = () => {}, fetchImpl = fetch
 	const out = fs.createWriteStream(part);
 	const hash = crypto.createHash("sha256");
 	let got = 0;
-	for await (const chunk of r.body) { got += chunk.length; hash.update(chunk); out.write(chunk); onProgress(Math.min(1, got / total)); }
-	await new Promise((resolve) => out.end(resolve));
+	// pipeline: a full disk rejects here (and waits for the disk) instead of throwing out of the stream
+	await pipeline(r.body, async function* (chunks) {
+		for await (const chunk of chunks) { got += chunk.length; hash.update(chunk); onProgress(Math.min(1, got / total)); yield chunk; }
+	}, out);
 	if (hash.digest("hex") !== digest) { fs.rmSync(part, { force: true }); throw new Error("The tunnel helper did not match its published checksum, so it was deleted. Try again on a steady connection."); }
 	fs.renameSync(part, final);
 	fs.writeFileSync(`${final}.sha256`, digest);
 	return final;
 }
-/** Start the tunnel to the proxy; resolves with the public https link. */
-function startTunnel(dir, port, log = () => {}, spawnImpl = spawn) {
+/** Start the tunnel to the proxy; resolves with the public https link. onSpawn gets a way to end it while it is still
+ * opening; onExit is called if it closes after it opened. */
+function startTunnel(dir, port, log = () => {}, spawnImpl = spawn, { onSpawn = () => {}, onExit = () => {} } = {}) {
 	return new Promise((resolve, reject) => {
 		const child = spawnImpl(cloudflaredPath(dir), ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-		let done = false;
+		onSpawn(() => child.kill());
+		let done = false, opened = false;
 		const timer = setTimeout(() => { if (!done) { done = true; child.kill(); reject(new Error("The tunnel did not open within 45 seconds. Check the internet connection.")); } }, 45000);
 		const read = (buf) => {
 			const text = buf.toString();
 			const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(text);
-			if (m && !done) { done = true; clearTimeout(timer); resolve({ url: m[0], stop: () => child.kill() }); }
+			if (m && !done) { done = true; opened = true; clearTimeout(timer); resolve({ url: m[0], stop: () => child.kill() }); }
 		};
 		child.stdout.on("data", read); child.stderr.on("data", read);
 		child.on("error", (e) => { if (!done) { done = true; clearTimeout(timer); reject(e); } });
-		child.on("exit", (code) => { log(`tunnel exited (${code})`); if (!done) { done = true; clearTimeout(timer); reject(new Error("The tunnel closed. Try again.")); } });
+		child.on("exit", (code) => { log(`tunnel exited (${code})`); if (!done) { done = true; clearTimeout(timer); reject(new Error("The tunnel closed. Try again.")); } else if (opened) onExit(); });
 	});
 }
 
-module.exports = { createPhones, createRemoteServer, apiRule, canonicalPath, inject, forPhone, deviceName, PHONE_OPS, SHIM, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX, COOKIE };
+/** Turning phone access on and off. Turning it off (or closing the app) also ends a start that is still under way,
+ * and a tunnel that dies turns it off. */
+function createRemoteSwitch({ hasHelper, download, proxy, openTunnel, flag, onStop = () => {}, onLost = () => {} }) {
+	let tunnel = null, pending = null, endPending = null, turn = 0;
+	const stop = () => {
+		turn++;
+		endPending?.();
+		tunnel?.stop();
+		tunnel = null; endPending = null;
+		proxy.stop();
+		flag(false);
+		onStop();
+	};
+	async function open(progress) {
+		const mine = turn;
+		const off = () => mine !== turn;
+		if (!hasHelper()) await download((p) => progress({ step: "download", p }));
+		if (off()) return;
+		progress({ step: "tunnel" });
+		flag(true); // before any phone can reach the tutor
+		const port = await proxy.start();
+		if (off()) { proxy.stop(); flag(false); return; }
+		let opened = null;
+		try {
+			opened = await openTunnel(port, {
+				onSpawn: (end) => { endPending = end; },
+				onExit: () => { if (tunnel && tunnel === opened) { stop(); onLost(); } },
+			});
+		} catch (err) {
+			if (off()) return; // ended because it was turned off
+			throw err;
+		}
+		if (off()) { opened.stop(); return; }
+		endPending = null;
+		tunnel = opened;
+	}
+	return {
+		tunnel: () => tunnel,
+		starting: () => pending !== null,
+		stop,
+		async enable(progress = () => {}) {
+			pending = open(progress);
+			try { await pending; } finally { pending = null; }
+		},
+	};
+}
+
+module.exports = { createRemoteSwitch, createPhones, createRemoteServer, apiRule, canonicalPath, inject, forPhone, deviceName, PHONE_OPS, SHIM, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX, COOKIE };

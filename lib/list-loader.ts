@@ -11,6 +11,8 @@ export function createListLoader<T>({ load, onList, timeoutMs = 10_000, retryMs 
 	let again = false;
 	let stopped = false;
 	let retry: ReturnType<typeof setTimeout> | undefined;
+	// Doubles after each timeout (up to 8x), so a server that is only slow is reached in the end.
+	let limitMs = timeoutMs;
 
 	async function refresh(): Promise<void> {
 		if (stopped) return;
@@ -21,11 +23,13 @@ export function createListLoader<T>({ load, onList, timeoutMs = 10_000, retryMs 
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const timedOut = new Promise<never>((_, reject) => {
-				timer = setTimeout(() => { limit.abort(); reject(new Error("timed out")); }, timeoutMs);
+				timer = setTimeout(() => { limit.abort(); reject(new Error("timed out")); }, limitMs);
 			});
 			const list = await Promise.race([load(limit.signal), timedOut]);
+			limitMs = timeoutMs;
 			if (!stopped) onList(list);
 		} catch {
+			if (limit.signal.aborted) limitMs = Math.min(limitMs * 2, timeoutMs * 8);
 			if (!stopped) retry = setTimeout(() => void refresh(), retryMs);
 		} finally {
 			clearTimeout(timer);

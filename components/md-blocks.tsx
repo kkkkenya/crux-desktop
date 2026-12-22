@@ -259,6 +259,14 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 	const meta = (node?.properties?.metastring as string | undefined) ?? "";
 	const source = codeSource(children);
 
+	if (language === "mermaid" && MERMAID_LOADS.test(source)) {
+		return (
+			<div data-testid="md-mermaid-blocked" className="my-4">
+				<p>Diagram not drawn: it would load a picture from outside the app. Its source:</p>
+				<pre className="overflow-x-auto text-sm">{source}</pre>
+			</div>
+		);
+	}
 	if (language === "mermaid") return <MermaidInline chart={source} />;
 	if (language === "fbd") return <FbdBlock spec={source} />;
 
@@ -456,6 +464,37 @@ export function MathDisplay(props: ComponentProps<"span"> & ExtraProps) {
 	);
 }
 
+// ─── No loading from the internet (Crux) ──────────────────────────────────────
+// Tutor text can carry an injected picture link whose address holds the student's data: the window would send it by
+// loading the picture. So nothing on another host loads by itself; the link is shown and the student decides.
+
+export function isRemoteUrl(src: string): boolean {
+	try {
+		const url = new URL(src, "http://lh.invalid/");
+		if (url.protocol === "data:" || url.protocol === "blob:" || url.host === "lh.invalid") return false;
+		return typeof window === "undefined" || url.origin !== window.location?.origin;
+	} catch {
+		return true;
+	}
+}
+
+function MarkdownImage({ src, alt, node: _node, ...rest }: ComponentProps<"img"> & ExtraProps) {
+	if (typeof src === "string" && isRemoteUrl(src)) {
+		return <a href={src} target="_blank" rel="noreferrer noopener" className="break-all underline">Picture not loaded{alt ? ` (${alt})` : ""}: {src}</a>;
+	}
+	// eslint-disable-next-line @next/next/no-img-element
+	return <img data-streamdown="image" className="max-w-full rounded-lg" src={src} alt={alt ?? ""} {...rest} />;
+}
+
+/** A <picture>'s <source> would load instead of its <img>. */
+function MarkdownSource({ node: _node, ...rest }: ComponentProps<"source"> & ExtraProps) {
+	const addresses = [rest.src, ...String(rest.srcSet ?? "").split(",").map((entry) => entry.trim().split(/\s+/)[0])];
+	return addresses.some((a) => typeof a === "string" && a !== "" && isRemoteUrl(a)) ? null : <source {...rest} />;
+}
+
+/** Mermaid draws by inserting into the page, so a picture in a label, an image node or a style url() loads at once. */
+const MERMAID_LOADS = /<\s*(img|image)\b|\bimg["']?\s*:|!\[[^\]]*\]\(|url\s*\(|@import|themeCSS/i;
+
 // ─── The stable override set (module identity: Streamdown is memoized) ────────
 
 /** Bold as the REAL element (appearance fix, 2026-09-23): streamdown's
@@ -493,6 +532,8 @@ export const mdComponents = {
 	strong: MarkdownStrong,
 	blockquote: MarkdownBlockquote,
 	"source-link": SourceLink,
+	img: MarkdownImage,
+	source: MarkdownSource,
 };
 export const sourceLinkTags = { "source-link": ["href"] };
 

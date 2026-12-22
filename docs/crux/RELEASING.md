@@ -15,7 +15,7 @@ There are two kinds of release.
 
 1. Raise `version` in `package.json` (for example 0.6.0 to 0.7.0).
 2. Write `docs/crux/versions/<version>.md`: Done, To do, Scrapped, Known issues.
-3. Build the installer (about 15 minutes, Git Bash):
+3. Commit everything first (`--publish` refuses uncommitted files, and an installer older than the last commit). Then build the installer (about 15 minutes, Git Bash):
    `npm run build && node scripts/build-server.mjs && node scripts/smoke-server.mjs --electron && npx electron-builder --win --x64 --publish never`
 4. Install it over the current version and check it opens: `MSYS_NO_PATHCONV=1 dist/Crux-Harness-<version>-x64-setup.exe /S`.
 5. Push the `crux` branch, then `node scripts/crux-installer-release.mjs --publish`. It signs the installer with the release key, uploads it to the release `v<version>` as `Crux-Setup.exe` (the site's Download), and writes Crux web's `study/web/public/desktop/latest.json` with the signed `installer` entry. It keeps a `patch` for an older shell, so apps on that shell take the patch first and then this installer.

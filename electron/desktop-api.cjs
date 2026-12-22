@@ -22,4 +22,8 @@ function desktopAPIHeaders(details, origin, secret, windows) {
 	} catch { /* Missing/destroyed/navigated frames fail closed. */ }
 	return headers;
 }
-module.exports = { desktopAPIHeaders, HEADER };
+/** Whether a link may be handed to the operating system. */
+function externalAllowed(url) {
+	try { return ["http:", "https:", "mailto:"].includes(new URL(url).protocol); } catch { return false; }
+}
+module.exports = { desktopAPIHeaders, externalAllowed, HEADER };

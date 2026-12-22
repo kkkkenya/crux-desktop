@@ -17,6 +17,7 @@
 import { execSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { switchOffPatch } from "./release-checks.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 // An install over an older Crux keeps its folder (Programs\Crux); a fresh one goes to Programs\Crux Harness.
@@ -57,6 +58,7 @@ if (running()) {
 console.log("crux-update: copying the changed files in…");
 const copy = spawnSync("robocopy", [source, target, "/MIR", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/R:2", "/W:1"], { stdio: ["ignore", "ignore", "inherit"] });
 if (copy.status === null || copy.status >= 8) fail(`copy failed (robocopy ${copy.status})`);
+if (switchOffPatch(path.join(process.env.APPDATA ?? "", "Crux"))) console.warn("crux-update: an in-app update was active and would have run instead of this build; it is switched off.");
 
 // Start it again and wait for the window.
 const before = fs.existsSync(log) ? fs.readFileSync(log, "utf8").length : 0;

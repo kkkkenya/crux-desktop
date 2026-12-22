@@ -27,6 +27,8 @@ const FILE_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 // A file download gives up after a minute and is tried once more; at most three run at a time.
 const DOWNLOAD_TIMEOUT_MS = 60_000; // with no bytes arriving: a slow but moving download is fine
+// A request to Crux ends at this; "long" is for the answers a model writes (the server allows itself 300 s).
+const TIMEOUTS = { api: 30_000, long: 310_000 };
 const TEXT_RETRY_MS = 10 * 60_000;
 const DOWNLOAD_SLOTS = 3;
 // Beside each saved PDF: the text Crux already read from it (scans go through OCR on the server).
@@ -100,7 +102,7 @@ function safeSegment(name, fallback) {
 	return cleaned;
 }
 
-function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
+function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, timeouts = TIMEOUTS }) {
 	const ses = () => session.fromPartition(PARTITION);
 	const hubRoot = () => path.join(app.getPath("documents"), "Crux", "Hub");
 	let signInWindow = null;
@@ -119,18 +121,20 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 		} catch { return null; }
 	};
 
-	async function api(pathname, method = "GET", payload) {
+	async function api(pathname, method = "GET", payload, limitMs = timeouts.api) {
 		let response;
+		const signal = AbortSignal.timeout(limitMs);
+		const unreachable = () => new CruxError("offline", "Could not reach Crux. Check your internet connection and try again.");
 		try {
 			const headers = { accept: "application/json" };
 			if (payload !== undefined) headers["content-type"] = "application/json";
-			response = await ses().fetch(`${ORIGIN}${pathname}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), redirect: "manual" });
-		} catch (err) {
-			throw new CruxError("offline", "Could not reach Crux. Check your internet connection and try again.");
+			response = await ses().fetch(`${ORIGIN}${pathname}`, { method, headers, body: payload === undefined ? undefined : JSON.stringify(payload), redirect: "manual", signal });
+		} catch {
+			throw unreachable();
 		}
 		if (response.status === 401) throw new CruxError("signed-out", "Sign in to Crux first.");
 		let body = null;
-		try { body = await response.json(); } catch { /* not JSON: handled by the status below */ }
+		try { body = await response.json(); } catch { if (signal.aborted) throw unreachable(); /* not JSON: handled by the status below */ }
 		if (response.status === 403 && body?.error === "no-access") {
 			throw new CruxError("no-access", "This Discord account has no Study Hub plan yet. Join the Hub and pick a plan, then sign in again.");
 		}
@@ -507,7 +511,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 	/** Make (or remake) the topic's study guide. One AI action on the student's Crux plan. */
 	async function makeGuide(unit, topicId, fresh) {
 		if (!UNIT.test(String(unit)) || !ID.test(String(topicId))) throw new CruxError("bad-request", "Pick a unit and a topic.");
-		const g = await api("/api/learn/guide", "POST", { unit, topicId, fresh: fresh === true });
+		const g = await api("/api/learn/guide", "POST", { unit, topicId, fresh: fresh === true }, timeouts.long);
 		if (g?.needAi) throw new CruxError("failed", typeof g.message === "string" ? g.message : "Crux has no AI available for this right now.");
 		const guide = guideOf(g);
 		if (!guide) throw new CruxError("failed", "Crux did not send a study guide back. Try again.");
@@ -719,7 +723,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 
 	async function askScheme(unit, paperId) {
 		if (!UNIT.test(String(unit)) || !/^\d{1,12}$/.test(String(paperId ?? ""))) throw new CruxError("bad-request", "Pick a paper first.");
-		const r = await api("/api/schemes/ask", "POST", { unit, paperId: String(paperId) });
+		const r = await api("/api/schemes/ask", "POST", { unit, paperId: String(paperId) }, timeouts.long);
 		return { asked: r?.asked === true };
 	}
 
@@ -795,7 +799,8 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 		form.append("cacheControl", "3600");
 		form.append("", new Blob([bytes]), name);
 		let put;
-		try { put = await fetch(url, { method: "PUT", body: form, redirect: "error" }); } catch { throw new CruxError("offline", "The upload failed. Check your connection and try again."); }
+		// no progress is reported for an upload, so its limit grows with the file (25 KB/s at the slowest)
+		try { put = await fetch(url, { method: "PUT", body: form, redirect: "error", signal: AbortSignal.timeout(60_000 + Math.ceil(bytes.byteLength / 25)) }); } catch { throw new CruxError("offline", "The upload failed. Check your connection and try again."); }
 		if (!put.ok) throw new CruxError("failed", `The upload failed (${put.status}).`);
 		await api("/api/uploads/done", "POST", { id: start.id });
 		return uploads(unit);
@@ -807,10 +812,11 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 	// version and the renderer shows a banner; the download opens in the browser. Downloads come
 	// only from the Crux desktop releases on GitHub.
 	const RELEASES = "https://github.com/kkkkenya/crux-desktop/releases/";
+	const fetchLatest = () => fetch(`${ORIGIN}/desktop/latest.json`, { headers: { accept: "application/json" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeouts.api) });
 	async function updateCheck() {
 		let latest;
 		try {
-			const response = await fetch(`${ORIGIN}/desktop/latest.json`, { headers: { accept: "application/json" }, cache: "no-store", redirect: "error" });
+			const response = await fetchLatest();
 			if (!response.ok) return { available: false };
 			latest = await response.json();
 		} catch { return { available: false }; } // offline: say nothing
@@ -827,7 +833,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 		const userData = app.getPath("userData");
 		let latest;
 		try {
-			const response = await fetch(`${ORIGIN}/desktop/latest.json`, { headers: { accept: "application/json" }, cache: "no-store", redirect: "error" });
+			const response = await fetchLatest();
 			latest = response.ok ? await response.json() : null;
 		} catch { throw new CruxError("offline", "Crux could not check for the update."); }
 		const ready = stagedPatch(userData, app.getVersion());
@@ -848,7 +854,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {} }) {
 		}
 		let latest;
 		try {
-			const response = await fetch(`${ORIGIN}/desktop/latest.json`, { headers: { accept: "application/json" }, cache: "no-store", redirect: "error" });
+			const response = await fetchLatest();
 			latest = response.ok ? await response.json() : null;
 		} catch { throw new CruxError("offline", "Crux could not check for the update. Check your connection and try again."); }
 		if (!latest?.patch) throw new CruxError("failed", "This update needs the installer. Choose Download instead.");

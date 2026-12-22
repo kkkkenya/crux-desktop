@@ -81,7 +81,21 @@ const SENSITIVE_HOME_PATHS = [
 	"AppData/Local/BraveSoftware",
 	"AppData/Local/Microsoft/Edge",
 	"AppData/Roaming/Mozilla",
+	// Crux: the release signing key.
+	".crux-desktop",
 ];
+
+/** Crux: the desktop app's private data (account and browser cookies, paired phones, logs) is refused too, except
+ * its data/ folder: the student's sessions and uploads live there and the tutor reads them. */
+function appPrivateDirs(home: string, authFile: string): string[] {
+	const found = ["AppData/Roaming", "Library/Application Support", ".config"]
+		.flatMap((base) => ["Crux", "Crux-dev"].map((name) => path.join(/* turbopackIgnore: true */ home, base, name)));
+	// The shell passes its auth file, which sits in that folder wherever Windows put it.
+	if (process.env.LH_DESKTOP_SERVER === "1") found.push(path.dirname(authFile));
+	return found;
+}
+const isAppPrivate = (file: string, dirs: readonly string[]): boolean =>
+	dirs.some((dir) => isWithin(file, dir, true) && !isWithin(file, path.join(/* turbopackIgnore: true */ dir, "data"), true));
 
 /** Templates are deliberately included: their names do not guarantee safe contents. */
 const ENV_FILE = /^\.env(\..*)?$/i;
@@ -110,6 +124,7 @@ export function isSensitivePath(absolute: string, home: string = os.homedir(), a
 	const file = comparisonPath(absolute);
 	return ENV_FILE.test(path.basename(file)) ||
 		SENSITIVE_HOME_PATHS.some((p) => isWithin(file, path.join(home, p), true)) ||
+		isAppPrivate(file, appPrivateDirs(home, authFile)) ||
 		credentialFiles(authFile).some((p) => isWithin(file, p)) ||
 		isCredentialTemp(file, path.dirname(authFile), path.basename(comparisonPath(authFile)));
 }
@@ -157,9 +172,10 @@ export function sensitiveHomeLocations(
 function sourcePathCheck(home = os.homedir()): (absolute: string) => boolean {
 	const homeRoots = sensitiveHomeLocations(home).map(protectedRealPath);
 	const files = credentialFiles(AUTH_FILE).map(protectedRealPath);
+	const appDirs = appPrivateDirs(home, AUTH_FILE).map(protectedRealPath);
 	const credentialDir = protectedRealPath(path.dirname(AUTH_FILE));
 	return (absolute) => isSensitivePath(absolute, home) ||
-		homeRoots.some((p) => isWithin(absolute, p, true)) ||
+		homeRoots.some((p) => isWithin(absolute, p, true)) || isAppPrivate(absolute, appDirs) ||
 		files.some((p) => isWithin(absolute, p)) || isCredentialTemp(absolute, credentialDir, path.basename(comparisonPath(AUTH_FILE)));
 }
 

@@ -18,6 +18,7 @@ import os from "node:os";
 import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { checkRelease } from "./release-checks.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
@@ -40,6 +41,9 @@ if (changed.stdout.trim() || untracked) fail(`the window shell changed since ${s
 // The release key signs every update; the app checks it with the public key in electron/crux-patch.cjs.
 const keyFile = process.env.CRUX_PATCH_KEY || path.join(os.homedir(), ".crux-desktop", "patch-signing.pem");
 if (!fs.existsSync(keyFile)) fail(`no release key at ${keyFile}`);
+
+const blocker = publish ? checkRelease(root) : null;
+if (blocker) fail(blocker);
 
 if (!process.argv.includes("--no-build")) {
 	console.log("crux-patch-release: building (next build, a few minutes)…");

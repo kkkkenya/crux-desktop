@@ -21,6 +21,8 @@ env:
 jobs:
   quality:
     name: Release gates
+    # Crux: this is upstream's release pipeline (Crux releases with scripts/crux-*-release.mjs); the other jobs need this one.
+    if: github.repository == 'amosblomqvist/learnharness'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

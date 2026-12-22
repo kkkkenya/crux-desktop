@@ -49,3 +49,68 @@ test("the shell waits on its own server, shows a starting window, and never stay
 	assert.match(main, /showStarting\(\)/);
 	assert.doesNotMatch(main, /if \(!patch\) throw err;/);
 });
+
+const { afterFailedStart } = createRequire(import.meta.url)("../electron/server-ready.cjs");
+const failure = (p: Promise<unknown>) => p.then(() => assert.fail("it counted as up"), (e: Error & { broken?: boolean }) => e);
+
+test("a server that keeps answering 500 is broken, not up", async () => {
+	const server = http.createServer((_, res) => { res.statusCode = 500; res.end("no"); });
+	const port = await listen(server);
+	const err = await failure(waitUntilUp(`http://127.0.0.1:${port}`, { child: new EventEmitter(), everyMs: 10, errorMs: 80, limitMs: 5000 }));
+	assert.match(err.message, /answered 500/);
+	assert.equal(err.broken, true);
+	// still answering 500 when the limit comes, before errorMs has passed
+	const late = await failure(waitUntilUp(`http://127.0.0.1:${port}`, { child: new EventEmitter(), everyMs: 10, limitMs: 80 }));
+	assert.equal(late.broken, true);
+	server.close();
+});
+
+test("a passing 500 is asked again, and 404 counts as up", async () => {
+	let hits = 0;
+	const server = http.createServer((_, res) => { res.statusCode = ++hits < 3 ? 503 : 404; res.end(); });
+	const port = await listen(server);
+	await waitUntilUp(`http://127.0.0.1:${port}`, { child: new EventEmitter(), everyMs: 10 });
+	assert.equal(hits, 3);
+	server.close();
+});
+
+test("an exit is broken; a timeout or a failed spawn is not", async () => {
+	const url = `http://127.0.0.1:${await freePort()}`;
+	const gone = new EventEmitter();
+	setTimeout(() => gone.emit("exit", 1), 20);
+	assert.equal((await failure(waitUntilUp(url, { child: gone, everyMs: 10 }))).broken, true);
+	assert.equal((await failure(waitUntilUp(url, { child: new EventEmitter(), everyMs: 10, limitMs: 60 }))).broken, false);
+	const unspawned = new EventEmitter();
+	setTimeout(() => unspawned.emit("error", new Error("spawn ENOENT")), 20);
+	const err = await failure(waitUntilUp(url, { child: unspawned, everyMs: 10 }));
+	assert.match(err.message, /ENOENT/);
+	assert.equal(err.broken, false);
+});
+
+test("an update is switched off only when it is broken and the app is not closing", () => {
+	assert.equal(afterFailedStart({ quitting: true, patched: true, error: { broken: true } }), "nothing");
+	assert.equal(afterFailedStart({ quitting: false, patched: true, error: { broken: true } }), "rollback");
+	assert.equal(afterFailedStart({ quitting: false, patched: true, error: { broken: false } }), "report");
+	assert.equal(afterFailedStart({ quitting: false, patched: false, error: { broken: true } }), "report");
+});
+
+test("the shell marks itself quitting before it ends the server", () => {
+	const main = readFileSync(new URL("../electron/main.cjs", import.meta.url), "utf8");
+	assert.match(main, /app\.on\("before-quit", \(\) => \{ quitting = true; \}\);\s*app\.on\("before-quit", killServer\)/);
+	assert.match(main, /afterFailedStart\(\{ quitting, patched: Boolean\(patch\), error: err \}\)/);
+});
+
+const { runShell } = createRequire(import.meta.url)("../electron/server-ready.cjs");
+
+test("a start that throws says so and ends, so no hidden process holds the single-instance lock", async () => {
+	const seen: string[] = [];
+	const shell = { log: (l: string) => seen.push(l), tell: () => seen.push("box"), exit: (code: number) => seen.push(`exit ${code}`), isQuitting: () => false };
+	await runShell(async () => { throw new Error("subscriptions broke"); }, shell);
+	assert.match(seen[0]!, /subscriptions broke/);
+	assert.deepEqual(seen.slice(1), ["box", "exit 1"]);
+	seen.length = 0;
+	await runShell(async () => {}, shell);
+	await runShell(async () => { throw new Error("late"); }, { ...shell, isQuitting: () => true });
+	assert.equal(seen.filter((l) => l === "box" || l.startsWith("exit")).length, 0);
+	assert.match(readFileSync(new URL("../electron/main.cjs", import.meta.url), "utf8"), /runShell\(main, \{/);
+});

@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { checkRelease } from "./release-checks.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -26,6 +27,9 @@ const exe = path.join(root, "dist", `Crux-Harness-${version}-x64-setup.exe`);
 if (!fs.existsSync(exe)) fail(`no installer at ${path.relative(root, exe)}; build it first (docs/crux/RELEASING.md)`);
 const keyFile = process.env.CRUX_PATCH_KEY || path.join(os.homedir(), ".crux-desktop", "patch-signing.pem");
 if (!fs.existsSync(keyFile)) fail(`no release key at ${keyFile}`);
+
+const blocker = publish ? checkRelease(root, exe) : null;
+if (blocker) fail(blocker);
 
 const bytes = fs.readFileSync(exe);
 const sha256 = createHash("sha256").update(bytes).digest("hex");

@@ -71,3 +71,16 @@ test("after stop nothing is loaded or reported, and start allows it again", asyn
 	assert.equal(calls, before + 1);
 	loader.stop();
 });
+
+test("a server that always takes longer than the first limit is still reached", async () => {
+	const seen: string[][] = [];
+	const slow = (signal: AbortSignal) => new Promise<string[]>((ok, no) => {
+		const t = setTimeout(() => ok(["a"]), 150);
+		signal.addEventListener("abort", () => { clearTimeout(t); no(new Error("aborted")); });
+	});
+	const loader = createListLoader({ load: slow, onList: (l) => seen.push(l), timeoutMs: 100, retryMs: 5 });
+	void loader.refresh();
+	await until(() => seen.length > 0);
+	loader.stop();
+	assert.deepEqual(seen, [["a"]]);
+});

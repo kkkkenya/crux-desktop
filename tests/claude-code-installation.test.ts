@@ -49,7 +49,8 @@ test("launcher uses the verified executable directly and preserves model args an
 			calls++;
 			assert.equal(path, binary);
 			assert.deepEqual(args, ["-p", "--tools", ""]);
-			assert.deepEqual(opts, { ...options, stdio: "pipe" });
+			// windowsHide: the console-less server must not open a console window for each turn (Crux)
+			assert.deepEqual(opts, { ...options, stdio: "pipe", windowsHide: true });
 			return child;
 		}) as typeof spawn,
 	});

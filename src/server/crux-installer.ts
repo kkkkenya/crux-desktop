@@ -100,8 +100,11 @@ export function installStaged(version: string, run: typeof spawnSync = spawnSync
 
 /** The PowerShell line that has Windows (WMI) start the installer silently, as its own process. Pure, for tests. */
 export function wmiStart(file: string): string {
-	if (!/^[A-Za-z]:\\[^'"`$]+\.exe$/.test(file)) throw new Error("not an installer path");
-	return `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"${file}" /S --force-run' } | ForEach-Object { "rv=" + $_.ReturnValue }`;
+	// The folders are the student's (a user name may hold a quote); the file name is ours and stays plain.
+	if (!/^[A-Za-z]:\\(?:[^"\r\n]*\\)?[^\\'"`$\r\n]+\.exe$/.test(file)) throw new Error("not an installer path");
+	// Inside '...' only a quote is special to PowerShell, which also counts the curly ones: double them.
+	const quoted = file.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&");
+	return `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"${quoted}" /S --force-run' } | ForEach-Object { "rv=" + $_.ReturnValue }`;
 }
 
 /** Test seam. */

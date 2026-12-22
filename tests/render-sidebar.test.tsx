@@ -14,7 +14,9 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SessionRow, timeAgo } from "../components/sidebar.tsx";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { AppShell, SessionRow, SidebarProvider, timeAgo } from "../components/sidebar.tsx";
+import { ServerEventsProvider } from "../components/server-events.tsx";
 import type { ChatListItem } from "../src/core/index.ts";
 
 function item(overrides: Partial<ChatListItem>): ChatListItem {
@@ -163,5 +165,24 @@ describe("SessionRow practice badge (practice sessions, 2026-10-04)", () => {
 	it("a practice row with a posed problem says the problem is waiting", () => {
 		const html = render(item({ kind: "practice", pendingProblem: true }));
 		assert.match(html, /Problem waiting ·/);
+	});
+});
+
+describe("closed sidebar", () => {
+	it("is inert, so Tab and screen readers cannot reach what is hidden", () => {
+		const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+		// the provider starts closed
+		const html = renderToStaticMarkup(
+			<AppRouterContext.Provider value={router as never}>
+				<ServerEventsProvider>
+				<SidebarProvider>
+					<AppShell>{null}</AppShell>
+				</SidebarProvider>
+				</ServerEventsProvider>
+			</AppRouterContext.Provider>,
+		);
+		const aside = /<aside[^>]*sidebar-motion[^>]*>/.exec(html)?.[0];
+		assert.ok(aside, "the sidebar is rendered");
+		assert.match(aside, / inert=""/);
 	});
 });

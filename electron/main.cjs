@@ -30,13 +30,13 @@ const { createChatGPT, fileStore } = require("./chatgpt.cjs");
 const { attachChatGPTChild, trustedSender, chatGPTControl } = require("./chatgpt-ipc.cjs");
 const { createSubscriptions, loadSubscriptionSDK } = require("./subscriptions.cjs");
 const { attachSubscriptionChild, subscriptionControl } = require("./subscription-ipc.cjs");
-const { desktopAPIHeaders } = require("./desktop-api.cjs");
-const { waitUntilUp } = require("./server-ready.cjs");
+const { desktopAPIHeaders, externalAllowed } = require("./desktop-api.cjs");
+const { waitUntilUp, afterFailedStart, runShell } = require("./server-ready.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { createCruxHub, cruxControl, attachCruxChild } = require("./crux-hub.cjs");
 const { activePatch, cleanOld, disablePatch } = require("./crux-patch.cjs");
 const desk = require("./hub-desk.cjs");
-const { createPhones, createRemoteServer, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX: REMOTE_PREFIX } = require("./crux-remote.cjs");
+const { createRemoteSwitch, createPhones, createRemoteServer, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX: REMOTE_PREFIX } = require("./crux-remote.cjs");
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -142,11 +142,18 @@ if (process.argv.includes("--browser-service")) {
 				win.focus();
 			}
 		});
-		main();
+		void runShell(main, {
+			log,
+			tell: () => dialog.showErrorBox(DISPLAY_NAME, `${DISPLAY_NAME} could not start. Open it again. If it still does not start, restart the computer.`),
+			exit: (code) => app.exit(code),
+			isQuitting: () => quitting,
+		});
 	}
 }
 
 let serverProcess = null;
+// True once the app is closing: a server that ends then did not fail to start.
+let quitting = false;
 let chatgpt = null;
 let chatgptChild = null;
 let subscriptions = null;
@@ -292,6 +299,12 @@ function killServer() {
 	}, 3000);
 }
 
+/** A link from the window: only web pages and email leave the app (a file: or ms-*: link would start a program). */
+function openOutside(target) {
+	if (externalAllowed(target)) void shell.openExternal(target);
+	else log(`link not opened: ${String(target).slice(0, 200)}`);
+}
+
 /** Security posture (all defaults asserted explicitly; the guards are the
  *  checklist's own recommendations for localhost-app shells):
  *  - deny-by-default permission handler allowing only our loopback origin
@@ -376,11 +389,11 @@ function createWindow(url) {
 	win.webContents.on("will-navigate", (event, target) => {
 		if (new URL(target).origin !== allowedOrigin()) {
 			event.preventDefault();
-			void shell.openExternal(target);
+			openOutside(target);
 		}
 	});
 	win.webContents.setWindowOpenHandler(({ url: target }) => {
-		void shell.openExternal(target);
+		openOutside(target);
 		return { action: "deny" };
 	});
 
@@ -687,6 +700,7 @@ async function main() {
 	});
 
 	// The child must not outlive us — cover every quit path.
+	app.on("before-quit", () => { quitting = true; });
 	app.on("before-quit", killServer);
 	process.on("exit", killServer);
 	process.on("SIGHUP", killServer);
@@ -734,7 +748,9 @@ async function main() {
 			clearTimeout(slowStart);
 		} catch (err) {
 			clearTimeout(slowStart);
-			if (!patch) {
+			const next = afterFailedStart({ quitting, patched: Boolean(patch), error: err });
+			if (next === "nothing") return; // the student closed the app while it was starting
+			if (next === "report") {
 				// No window would ever open, and this process would block the next start: say so and end.
 				log(`the server did not start: ${err?.message ?? err}`);
 				killServer();
@@ -801,14 +817,25 @@ async function main() {
 	const remoteDir = path.join(app.getPath("userData"), "remote");
 	const phones = createPhones(path.join(remoteDir, "phones.json"));
 	const remote = createRemoteServer({ upstream: () => url, secret: desktopAPISecret, control: (command) => cruxControl(command, cruxHubRef, null), phones, log });
-	let tunnel = null, blocker = null, remoteBusy = null;
-	const remoteState = (extra = {}) => ({ on: Boolean(tunnel), url: tunnel?.url ?? null, phones: phones.list(), codeOpen: phones.codeOpen(), helper: hasCloudflared(remoteDir), helperMB: CLOUDFLARED_MB, awake: blocker !== null, ...extra });
-	const pairLink = () => { const { code, expiresAt } = phones.newCode(); return { pairUrl: `${tunnel.url}${REMOTE_PREFIX}pair?code=${code}`, expiresAt }; };
+	let blocker = null;
+	const remoteState = (extra = {}) => ({ on: Boolean(phoneAccess.tunnel()), url: phoneAccess.tunnel()?.url ?? null, phones: phones.list(), codeOpen: phones.codeOpen(), helper: hasCloudflared(remoteDir), helperMB: CLOUDFLARED_MB, awake: blocker !== null, ...extra });
+	const pairLink = () => { const { code, expiresAt } = phones.newCode(); return { pairUrl: `${phoneAccess.tunnel().url}${REMOTE_PREFIX}pair?code=${code}`, expiresAt }; };
 	const remoteFlag = path.join(remoteDir, "on.flag");
 	const flag = (on) => { try { if (on) { fs.mkdirSync(remoteDir, { recursive: true }); fs.writeFileSync(remoteFlag, "on"); } else fs.rmSync(remoteFlag, { force: true }); } catch (e) { log(`remote flag: ${e.message}`); } };
 	flag(false); // a flag left by a crash: phone access starts off
-	const stopRemote = () => { tunnel?.stop(); tunnel = null; remote.stop(); flag(false); if (blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; } };
-	app.on("before-quit", stopRemote);
+	const phoneAccess = createRemoteSwitch({
+		hasHelper: () => hasCloudflared(remoteDir),
+		download: (onProgress) => downloadCloudflared(remoteDir, onProgress),
+		proxy: remote,
+		openTunnel: (port, hooks) => startTunnel(remoteDir, port, log, spawn, hooks),
+		flag,
+		onStop: () => { if (blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; } },
+		onLost: () => {
+			log("remote: the tunnel closed; phone access is off");
+			void dialog.showMessageBox({ type: "warning", title: DISPLAY_NAME, message: "Study from your phone has stopped: the link closed. Turn it on again to use your phone." });
+		},
+	});
+	app.on("before-quit", () => phoneAccess.stop());
 	ipcMain.handle("lh:remote:control", async (event, command) => {
 		const win = BrowserWindow.fromWebContents(event.sender);
 		if (!trustedAppWindows.has(win) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
@@ -816,21 +843,15 @@ async function main() {
 			switch (command?.op) {
 				case "status": return { ok: true, value: remoteState() };
 				case "enable": {
-					if (tunnel) return { ok: true, value: remoteState(pairLink()) };
-					if (remoteBusy) return { ok: false, error: "Already starting. Wait a moment." };
-					remoteBusy = (async () => {
-						if (!hasCloudflared(remoteDir)) await downloadCloudflared(remoteDir, (p) => { if (!win.isDestroyed()) win.webContents.send("lh:remote:progress", { step: "download", p }); });
-						if (!win.isDestroyed()) win.webContents.send("lh:remote:progress", { step: "tunnel" });
-						flag(true); // before any phone can reach the tutor
-						const port = await remote.start();
-						tunnel = await startTunnel(remoteDir, port, log);
-						log(`remote: on at ${tunnel.url}`);
-					})();
-					try { await remoteBusy; } finally { remoteBusy = null; }
+					if (phoneAccess.tunnel()) return { ok: true, value: remoteState(pairLink()) };
+					if (phoneAccess.starting()) return { ok: false, error: "Already starting. Wait a moment." };
+					await phoneAccess.enable((progress) => { if (!win.isDestroyed()) win.webContents.send("lh:remote:progress", progress); });
+					if (!phoneAccess.tunnel()) return { ok: true, value: remoteState() }; // turned off while starting
+					log(`remote: on at ${phoneAccess.tunnel().url}`);
 					return { ok: true, value: remoteState(pairLink()) };
 				}
-				case "newCode": return tunnel ? { ok: true, value: remoteState(pairLink()) } : { ok: false, error: "Turn on Study from your phone first." };
-				case "disable": stopRemote(); return { ok: true, value: remoteState() };
+				case "newCode": return phoneAccess.tunnel() ? { ok: true, value: remoteState(pairLink()) } : { ok: false, error: "Turn on Study from your phone first." };
+				case "disable": phoneAccess.stop(); return { ok: true, value: remoteState() };
 				case "removePhone": phones.remove(String(command.id || "")); return { ok: true, value: remoteState() };
 				case "setAwake":
 					if (command.on && blocker === null) blocker = powerSaveBlocker.start("prevent-app-suspension");
@@ -840,7 +861,7 @@ async function main() {
 			}
 		} catch (err) {
 			log(`remote: ${err?.message}`);
-			stopRemote();
+			phoneAccess.stop();
 			return { ok: false, error: err?.message || "Study from your phone could not start." };
 		}
 	});

@@ -132,20 +132,38 @@ function checkTree(dir) {
 
 let busy = false;
 
+/** The release file. The timer restarts on every chunk: a slow download is fine, one that stops is abandoned. */
+async function download(url, fetcher, stallMs) {
+	const failed = () => new Error("The download failed. Check your connection and try again.");
+	const controller = new AbortController();
+	let timer;
+	const touch = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), stallMs); };
+	try {
+		touch();
+		let response;
+		try { response = await fetcher(url, { redirect: "follow", signal: controller.signal }); } catch { throw failed(); }
+		if (!response.ok) throw new Error(`The download failed (${response.status}).`);
+		const chunks = [];
+		try {
+			for await (const chunk of response.body) { touch(); chunks.push(chunk); }
+		} catch { throw failed(); }
+		return Buffer.concat(chunks);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 /**
  * Download, check and unpack a patch, then mark it active. Returns { version }. Throws a plain Error with a message
  * a student can read. fetcher: the global fetch, or a fake in tests. publicKey: tests only.
  */
-async function applyPatch(patch, { userData, shellVersion, fetcher = fetch, activate = true }) {
+async function applyPatch(patch, { userData, shellVersion, fetcher = fetch, activate = true, stallMs = 60_000 }) {
 	if (busy) throw new Error("An update is already being installed.");
 	busy = true;
 	try {
 		const p = usablePatch({ patch }, shellVersion, currentVersion(userData, shellVersion), failedVersions(userData));
 		if (!p) throw new Error("This update can't be installed from inside the app. Download the installer instead.");
-		let response;
-		try { response = await fetcher(p.url, { redirect: "follow" }); } catch { throw new Error("The download failed. Check your connection and try again."); }
-		if (!response.ok) throw new Error(`The download failed (${response.status}).`);
-		const bytes = Buffer.from(await response.arrayBuffer());
+		const bytes = await download(p.url, fetcher, stallMs);
 		if (bytes.length !== p.size) throw new Error("The download was incomplete. Try again.");
 		if (crypto.createHash("sha256").update(bytes).digest("hex") !== p.sha256) throw new Error("The download didn't match the release. Try again.");
 

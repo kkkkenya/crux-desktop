@@ -90,3 +90,12 @@ it("the install request is taken from the app's own page, whatever host the serv
 	assert.equal(sameApp(h({ origin: "https://evil.example", host: "127.0.0.1:57340" })), false);
 	assert.equal(sameApp(h({})), false);
 });
+
+it("wmiStart: a Windows user such as O'Brien can install; the quote is escaped for PowerShell", async () => {
+	const { wmiStart } = await import("../src/server/crux-installer.ts");
+	const exe = "C:\\Users\\O'Brien\\AppData\\Roaming\\Crux\\data\\updates\\Crux-Harness-0.8.0-setup.exe";
+	assert.ok(wmiStart(exe).includes(`CommandLine = '"C:\\Users\\O''Brien\\AppData\\Roaming\\Crux\\data\\updates\\Crux-Harness-0.8.0-setup.exe" /S --force-run'`));
+	// PowerShell also ends a '...' string at a curly quote; $ and ` are plain characters inside it
+	assert.ok(wmiStart("C:\\Users\\a\u2019$x`\\s-setup.exe").includes("a\u2019\u2019$x`"));
+	assert.throws(() => wmiStart('C:\\x"y\\s.exe'));
+});
