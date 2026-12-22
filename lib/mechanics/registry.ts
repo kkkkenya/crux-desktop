@@ -11,11 +11,13 @@ import { graphDef } from "./graph.ts";
 import { inclineDef } from "./incline.ts";
 import { influenceDef } from "./influence.ts";
 import { jointDef } from "./joint.ts";
+import { logicDef } from "./logic.ts";
 import { mechanismDef } from "./mechanism.ts";
 import { mohrDef } from "./mohr.ts";
 import { netlistDef } from "./netlist.ts";
 import { phasorDef } from "./phasor.ts";
 import { powerDef } from "./power.ts";
+import { powersysDef } from "./powersys.ts";
 import { pulleyDef } from "./pulley.ts";
 import { shaftDef } from "./shaft.ts";
 import { threephaseDef } from "./threephase.ts";
@@ -57,6 +59,8 @@ export const REGISTRY = [
 	cycleDef,
 	netlistDef,
 	threephaseDef,
+	logicDef,
+	powersysDef,
 ] as const;
 
 export type Kind = (typeof REGISTRY)[number]["kind"];
