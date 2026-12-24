@@ -39,7 +39,7 @@ function withPayload(test: (fixture: {
 describe("desktop standalone payload", () => {
 	it("removes only traced installers/dev Electron, preserving runtime dist/ and native binaries", () => {
 		withPayload(({ root, write, run }) => {
-			for (const extra of [path.join("dist", "old.app", "nested.dmg"), path.join("node_modules", "electron", "dist", "electron.exe")]) {
+			for (const extra of [path.join("dist", "old.app", "nested.dmg"), path.join("node_modules", "electron", "dist", "electron.exe"), path.join(".git", "objects", "ab"), path.join("tests", "a.test.ts"), "tsconfig.tsbuildinfo"]) {
 				// BOTH copies exist: curation must not touch the real repo's build/runtime.
 				write(extra);
 				write(path.join(STANDALONE, extra));
@@ -55,6 +55,8 @@ describe("desktop standalone payload", () => {
 			const result = run();
 			assert.equal(result.status, 0, String(result.stderr));
 			assert.equal(fs.existsSync(path.join(root, STANDALONE, "dist")), false);
+			// 0.11.0: after the project moved, the trace sweep packed .git (75 MB of history) into the installer.
+			for (const name of [".git", "tests", "tsconfig.tsbuildinfo"]) assert.equal(fs.existsSync(path.join(root, STANDALONE, name)), false, name);
 			assert.equal(fs.existsSync(path.join(root, STANDALONE, "node_modules", "electron")), false);
 			assert.ok(fs.existsSync(path.join(root, "dist", "old.app", "nested.dmg")));
 			assert.ok(fs.existsSync(path.join(root, "node_modules", "electron", "dist", "electron.exe")));
