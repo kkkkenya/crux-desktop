@@ -51,7 +51,7 @@ describe("desktop window chrome", () => {
 		it(`${platform} uses native-height right-side controls with an Alt-accessible menu`, () => {
 			const options = windowOptions(platform);
 			assert.equal(options.titleBarStyle, "hidden");
-			assert.deepEqual(options.titleBarOverlay, { color: "#edf4ef", symbolColor: "#16171b" }, "light until the student picks dark");
+			assert.deepEqual(options.titleBarOverlay, { color: platform === "win32" ? "#00000000" : "#edf4ef", symbolColor: "#16171b" }, "light until the student picks dark");
 			assert.equal(Object.hasOwn(options.titleBarOverlay, "height"), false, "omit height so the OS selects its native default");
 			assert.equal(options.trafficLightPosition, undefined);
 			assert.equal(options.autoHideMenuBar, true);

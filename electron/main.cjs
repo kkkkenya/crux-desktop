@@ -35,7 +35,7 @@ const { waitUntilUp, afterFailedStart, runShell } = require("./server-ready.cjs"
 const { ownPort } = require("./own-port.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { createCruxHub, cruxControl, attachCruxChild } = require("./crux-hub.cjs");
-const { chromeColors, readLook, writeLook } = require("./crux-chrome.cjs");
+const { chromeColors, overlayColors, readLook, writeLook } = require("./crux-chrome.cjs");
 const { activePatch, cleanOld, disablePatch } = require("./crux-patch.cjs");
 const desk = require("./hub-desk.cjs");
 const { createRemoteSwitch, createPhones, createRemoteServer, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX: REMOTE_PREFIX } = require("./crux-remote.cjs");
@@ -339,7 +339,7 @@ function createWindow(url) {
 				// height. Do not force the zoom-invariant native overlay to match
 				// the renderer's 60 CSS px bar: zooming out would cover its border.
 				// The renderer reserves the actual width via env(titlebar-area-*).
-				titleBarOverlay: chromeColors(readLook(lookFile())),
+				titleBarOverlay: overlayColors(readLook(lookFile()), process.platform),
 				// Keep the custom bar alone; Alt reveals the native menu.
 				autoHideMenuBar: true,
 			}),
@@ -950,8 +950,8 @@ async function main() {
 		const win = BrowserWindow.fromWebContents(event.sender);
 		if (typeof dark !== "boolean" || !trustedAppWindows.has(win) || !trustedSender(event, new URL(url).origin, BrowserWindow)) return;
 		writeLook(lookFile(), dark);
-		const colors = chromeColors(dark);
-		win.setBackgroundColor(colors.color);
+		const colors = overlayColors(dark, process.platform);
+		win.setBackgroundColor(chromeColors(dark).color);
 		if (process.platform !== "darwin") win.setTitleBarOverlay(colors);
 	});
 	ipcMain.on("lh:expand-window", (event) => {

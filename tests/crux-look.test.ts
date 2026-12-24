@@ -71,7 +71,10 @@ describe("light and dark", () => {
 		assert.match(layout, /data-theme="light"/);
 	});
 	it("the window's title bar follows the look", () => {
-		const { chromeColors } = createRequire(import.meta.url)("../electron/crux-chrome.cjs") as { chromeColors: (dark: boolean) => { color: string; symbolColor: string } };
+		type Colors = { color: string; symbolColor: string };
+		const { chromeColors, overlayColors } = createRequire(import.meta.url)("../electron/crux-chrome.cjs") as { chromeColors: (dark: boolean) => Colors; overlayColors: (dark: boolean, platform: string) => Colors };
+		assert.deepEqual(overlayColors(true, "win32"), { color: "#00000000", symbolColor: "#eeeff1" }, "no box over the wallpaper");
+		assert.deepEqual(overlayColors(true, "linux"), chromeColors(true));
 		assert.deepEqual(chromeColors(false), { color: "#edf4ef", symbolColor: "#16171b" });
 		assert.deepEqual(chromeColors(true), { color: "#0a1310", symbolColor: "#eeeff1" });
 		assert.match(read("electron/main.cjs"), /crux-chrome\.cjs/);
