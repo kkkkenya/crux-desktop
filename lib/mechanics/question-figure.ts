@@ -100,6 +100,7 @@ export function questionFigureSvg(figure: string | undefined | null, solved = fa
 
 /** The text of a question or problem: every fbd block in it becomes a practice figure, unless the tutor chose. */
 export function askedText(text: string): string {
+	if (typeof text !== "string") return text; // a tutor can send a number, or nothing: the page deals with it
 	return text.replace(/(^|\n)([ \t]*```fbd[^\n]*\n)([\s\S]*?)(\n[ \t]*```)/g, (all, start: string, head: string, body: string, end: string) => {
 		try {
 			const raw: unknown = JSON.parse(body);

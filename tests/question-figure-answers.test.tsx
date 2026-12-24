@@ -74,3 +74,7 @@ describe("a practice figure in the lesson", () => {
 		for (const own of ['{"kind":"incline","angle":30,"mass":5,"practice":false}', '{"kind":"graph","answers":true}', '{"kind":"incl']) assert.equal(askedText(fence(own)), fence(own));
 	});
 });
+
+it("text that is not text goes through untouched, it does not break the lesson", () => {
+	for (const x of [42, undefined, null]) assert.equal(askedText(x as never), x);
+});
