@@ -2632,13 +2632,14 @@ export function controlControls(s: ControlSpec): Control[] {
 
 	const out: Control[] = [
 		{
-			key: "logK",
-			label: "log₁₀ K",
-			min: lo,
-			max: hi,
+			key: "K",
+			label: "Gain K",
+			min: Math.min(s.K, 10 ** lo),
+			max: Math.max(s.K, 10 ** hi),
 			step: 0.05,
-			value: Math.max(lo, Math.min(hi, curLog)),
+			value: s.K,
 			unit: "",
+			log: true,
 			...(s.plot === "rootlocus" ? { play: true } : {}),
 		},
 	];
@@ -2682,9 +2683,7 @@ export function applyControl(s: ControlSpec, key: string, v: number): ControlSpe
 		if (isZeroPoly(polyAdd(denL, polyScale(numL, nextK)))) return s;
 		return { ...s, K: nextK };
 	}
-	if (key === "K" && v > 0) {
-		return { ...s, K: v };
-	}
+	if (key === "K" && v > 0) return applyControl(s, "logK", Math.log10(v));
 	if (key === "zeta" && s.secondOrder && v >= 0 && v <= 20) {
 		const wn = s.secondOrder.wn;
 		return {

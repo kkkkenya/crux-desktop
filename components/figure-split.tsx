@@ -14,13 +14,16 @@ export function FigureSplit({
 	head,
 	children,
 	bodyClassName,
+	solved = false,
 }: {
 	figure?: string;
 	head: ReactNode;
 	children: ReactNode;
 	bodyClassName?: string;
+	/** The question is answered: the figure may show the solved values. */
+	solved?: boolean;
 }) {
-	const svg = questionFigureSvg(figure) ?? figure;
+	const svg = questionFigureSvg(figure, solved) ?? figure;
 	if (!svg) {
 		return (
 			<>

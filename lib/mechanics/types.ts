@@ -62,6 +62,29 @@ export interface Control {
 	multiplier?: boolean;
 	/** The slider can be played as an animation (a crank angle or time). */
 	play?: boolean;
+	/** Values worth stopping at, named under the track. An empty label draws the line only. */
+	marks?: { at: number; label: string }[];
+	/** Each power of ten gets the same width. */
+	log?: boolean;
+	/** Kept under "More", because two sliders show first. */
+	more?: boolean;
+	/** A name for each whole value from min (two of them draw a switch). */
+	choices?: string[];
+	/** Values the solver refuses; the slider goes over them. */
+	blocked?: number[];
+	/** What to try, and what to notice once `goal` is met or passed (any move, when there is no goal). */
+	try?: string;
+	notice?: string;
+	goal?: number;
+}
+
+/** A solved number worth watching while a slider moves. */
+export interface Watch {
+	key: string;
+	name: string;
+	unit: string;
+	/** Solved value to shown value: 100 for a fraction shown as %. */
+	scale: number;
 }
 
 export interface Mismatch {

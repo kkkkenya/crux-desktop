@@ -874,7 +874,7 @@ export function powersysControls(s: PowersysSpec): Control[] {
 	if (gIdx >= 0) {
 		const g = s.elements[gIdx] as ShuntElement;
 		const b = niceBounds(g.x, 0.25, 2.5);
-		out.push({ key: "x_gen", label: `${g.displayLabel} x`, ...b, value: g.x, unit: "pu" });
+		out.push({ key: "x_gen", label: `Reactance of ${g.displayLabel}`, ...b, value: g.x, unit: "pu" });
 	}
 
 	const bIdx = firstBranchIndex(s);
@@ -882,11 +882,11 @@ export function powersysControls(s: PowersysSpec): Control[] {
 		const br = s.elements[bIdx] as TransformerElement | LineElement;
 		const b = niceBounds(br.x, 0.25, 2.5);
 		const unit = br.type === "line" && br.mode === "ohm" ? "Ω" : "pu";
-		out.push({ key: "x_branch", label: `${br.displayLabel} x`, ...b, value: br.x, unit });
+		out.push({ key: "x_branch", label: `Reactance of ${br.displayLabel}`, ...b, value: br.x, unit });
 	}
 
 	const sB = niceBounds(s.base.S, 0.5, 2);
-	out.push({ key: "S_base", label: "Base S", ...sB, value: s.base.S, unit: "MVA" });
+	out.push({ key: "S_base", label: "Base power S", ...sB, value: s.base.S, unit: "MVA" });
 
 	return out.slice(0, 3);
 }

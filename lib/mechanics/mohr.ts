@@ -1098,17 +1098,17 @@ function shearControl(val: number, diff: number, key: "txy" | "gxy", label: stri
 export function mohrControls(s: MohrSpec): Control[] {
 	const thVal = s.theta !== undefined ? (Math.abs(s.theta - 180) < ANGLE_TOL ? 180 : Math.round(normAngle180(s.theta))) : 0;
 	const out: Control[] = [
-		{ key: "theta", label: "Plane θ", min: 0, max: 180, step: 1, value: thVal, unit: "°", play: true },
+		{ key: "theta", label: "Plane angle θ", min: 0, max: 180, step: 1, value: thVal, unit: "°", play: true },
 	];
 
 	if (s.inputMode === "s3_fail" && s.envelope && s.s3 !== undefined) {
 		if (s.s3 > HYDRO_TOL) {
-			out.push({ key: "s3_scale", label: "Confining σ₃", min: 0.2, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true });
+			out.push({ key: "s3", label: "Confining stress σ₃", min: s.s3 * 0.2, max: s.s3 * 2.5, step: niceStep(s.s3 * 2.3, 50), value: s.s3, unit: s.unit });
 		} else if (s.s3 < -HYDRO_TOL) {
-			out.push({ key: "s3_scale", label: "Confining σ₃", min: 0.1, max: 1, step: 0.05, value: 1, unit: "x", multiplier: true });
+			out.push({ key: "s3", label: "Confining stress σ₃", min: s.s3, max: s.s3 * 0.1, step: niceStep(Math.abs(s.s3) * 0.9, 30), value: s.s3, unit: s.unit });
 		} else {
 			const hi = Math.max(100, Math.ceil(4 * s.envelope.c));
-			out.push({ key: "s3", label: "Confining σ₃", min: 0, max: hi, step: niceStep(hi, 40), value: 0, unit: s.unit });
+			out.push({ key: "s3", label: "Confining stress σ₃", min: 0, max: hi, step: niceStep(hi, 40), value: 0, unit: s.unit });
 		}
 		return out;
 	}
@@ -1117,20 +1117,20 @@ export function mohrControls(s: MohrSpec): Control[] {
 		if (s.s3 > HYDRO_TOL) {
 			const maxScale = Math.min(2.5, Math.floor(((s.s1 * 0.92) / s.s3) * 20) / 20);
 			if (maxScale > 1.05) {
-				out.push({ key: "s3_scale", label: "Confining σ₃", min: 0.2, max: maxScale, step: 0.05, value: 1, unit: "x", multiplier: true });
+				out.push({ key: "s3", label: "Smaller stress σ₃", min: s.s3 * 0.2, max: s.s3 * maxScale, step: niceStep(s.s3 * (maxScale - 0.2), 50), value: s.s3, unit: s.unit });
 				return out;
 			}
 		}
 		const lo = Math.min(s.s3, s.s3 - Math.abs(s.s1 - s.s3));
 		const hi = s.s3 + 0.85 * (s.s1 - s.s3);
-		out.push({ key: "s3", label: "Minor σ₃", min: lo, max: hi, step: niceStep(hi - lo, 30), value: s.s3, unit: s.unit });
+		out.push({ key: "s3", label: "Smaller stress σ₃", min: lo, max: hi, step: niceStep(hi - lo, 30), value: s.s3, unit: s.unit });
 		return out;
 	}
 
 	if (s.strain) {
-		out.push(shearControl(s.txy, s.sx - s.sy, "gxy", "Shear γxy", s.unit));
+		out.push(shearControl(s.txy, s.sx - s.sy, "gxy", "Shear strain γxy", s.unit));
 	} else {
-		out.push(shearControl(s.txy, s.sx - s.sy, "txy", "Shear τxy", s.unit));
+		out.push(shearControl(s.txy, s.sx - s.sy, "txy", "Shear stress τxy", s.unit));
 	}
 	return out;
 }

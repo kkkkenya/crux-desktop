@@ -690,7 +690,8 @@ function drawSection(s: BeamSpec, theme: Theme, id: string): Figure {
 	const sc = new Scene();
 	const L = s.cut as number;
 	const eps = 1e-9;
-	const W = Math.max(240, (S * L) / s.length);
+	// near the full length the V and M labels need the room to the right of the face
+	const W = Math.min(S - 60, Math.max(240, (S * L) / s.length));
 	const X = (x: number) => (W * x) / L;
 	const th = 12;
 	const top = -th / 2;
@@ -1077,13 +1078,16 @@ function drawParts(sc: Scene, s: BeamSpec, X: (x: number) => number, y0: number)
 }
 
 export function beamControls(s: BeamSpec): Control[] {
-	const out: Control[] = [{ key: "scale", label: "Load size", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true }];
+	const out: Control[] = [];
+	const step = Number((s.length / 100).toPrecision(1));
 	const p = s.loads.find((l) => l.type === "point");
-	if (s.cut !== undefined) {
-		out.push({ key: "cut", label: "Cut at", min: s.length / 100, max: s.length * 0.99, step: Number((s.length / 100).toPrecision(1)), value: s.cut, unit: s.unit });
-		return out;
-	}
-	if (p && p.type === "point") out.push({ key: "pos", label: `${p.label} position`, min: 0, max: s.length, step: Number((s.length / 100).toPrecision(1)), value: p.x, unit: s.unit });
+	if (p && p.type === "point") out.push({ key: "pos", label: `Position of ${p.label}`, min: 0, max: s.length, step, value: p.x, unit: s.unit });
+	// The cut teaches V and M, so it comes with the diagrams; while they are hidden only the tutor's own cut can move.
+	// Bending moment in parts is its own figure and has no cut.
+	const cut: Control = { key: "cut", label: "Cut the beam at", min: s.length / 100, max: s.length * 0.99, step, value: s.cut ?? s.length / 2, unit: s.unit };
+	if (s.cut !== undefined) out.unshift(cut);
+	else if (s.diagrams && !s.parts) out.push(cut);
+	if (s.material && s.section) out.push({ key: "scale", label: "All loads", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true });
 	return out;
 }
 

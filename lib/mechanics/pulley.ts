@@ -910,23 +910,22 @@ export function pulleyControls(s: PulleySpec): Control[] {
 		return [
 			{ key: "alpha", label: "Left angle α", min: 5, max: 85, step: 1, value: Math.round(s.alpha), unit: "°" },
 			{ key: "beta", label: "Right angle β", min: 5, max: 85, step: 1, value: Math.round(s.beta), unit: "°" },
-			{ key: "mass", label: "Mass", ...around(s.mass), value: s.mass, unit: "kg" },
 		];
 	}
 	const out: Control[] = [
-		{ key: "m1", label: "m₁", ...around(s.m1), value: s.m1, unit: "kg" },
-		{ key: "m2", label: "m₂", ...around(s.m2), value: s.m2, unit: "kg" },
+		{ key: "m1", label: "Mass m₁", ...around(s.m1), value: s.m1, unit: "kg" },
+		{ key: "m2", label: "Mass m₂", ...around(s.m2), value: s.m2, unit: "kg" },
 	];
-	if (s.case === "incline") out.push({ key: "angle", label: "Angle θ", min: 5, max: 80, step: 1, value: Math.round(s.angle), unit: "°" });
+	if (s.case === "incline") out.push({ key: "angle", label: "Slope angle θ", min: 5, max: 80, step: 1, value: Math.round(s.angle), unit: "°" });
 	if (s.case === "double-incline") {
 		out.push(
 			{ key: "alpha", label: "Left angle α", min: 5, max: 80, step: 1, value: Math.round(s.alpha), unit: "°" },
 			{ key: "beta", label: "Right angle β", min: 5, max: 80, step: 1, value: Math.round(s.beta), unit: "°" },
 		);
 	}
-	if (s.case === "two-hanging") out.push({ key: "m3", label: "m₃", ...around(s.m3), value: s.m3, unit: "kg" });
+	if (s.case === "two-hanging") out.push({ key: "m3", label: "Mass m₃", ...around(s.m3), value: s.m3, unit: "kg" });
 	if (s.case !== "atwood" && (s.mu_s ?? s.mu_k) !== undefined) {
-		out.push({ key: "mu", label: "μ", min: 0, max: 1.2, step: 0.01, value: (s.mu_s ?? s.mu_k) as number, unit: "" });
+		out.push({ key: "mu", label: "Friction μ", min: 0, max: 1.2, step: 0.01, value: (s.mu_s ?? s.mu_k) as number, unit: "" });
 	}
 	return out;
 }

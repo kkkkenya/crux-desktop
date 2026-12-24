@@ -90,9 +90,13 @@ export function drawJoint(s: JointSpec, sol: Solution, theme: Theme, id: string)
 
 export function jointControls(s: JointSpec): Control[] {
 	const out: Control[] = [];
-	if (s.loads.length) out.push({ key: "scale", label: "Load size", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true });
 	const m = s.members[0];
-	if (m) out.push({ key: "angle0", label: `${m.label} angle`, min: -180, max: 180, step: 1, value: Math.round(m.angle), unit: "°" });
+	// With the first member known, the two unknown ones cannot be lined up by turning it.
+	const other = m && m.force === undefined ? s.members.find((x) => x !== m && x.force === undefined) : undefined;
+	const blocked: number[] = [];
+	if (other) for (let a = -720; a <= 720; a += 180) if (Math.abs(other.angle + a) <= 180) blocked.push(other.angle + a);
+	const ends = blocked.includes(180) ? 179 : 180;
+	if (m) out.push({ key: "angle0", label: `Angle of ${m.label}`, min: -ends, max: ends, step: 1, value: Math.round(m.angle), unit: "°", blocked });
 	return out;
 }
 

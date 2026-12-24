@@ -1802,7 +1802,7 @@ export function influenceControls(s: InfluenceSpec): Control[] {
 			: s.length;
 	const step = niceStep(maxPos, 80);
 	const initVal = defaultLoadX(s, il, trainRes, udlRes);
-	const label = s.train ? "Lead load x" : s.udl?.length !== undefined ? "UDL lead x" : "Unit load x";
+	const label = s.train ? "Front load at" : s.udl?.length !== undefined ? "Front of the load at" : "Unit load at";
 	return [
 		{
 			key: "x",

@@ -198,14 +198,19 @@ export function drawBode(s: BodeSpec, sol: Solution, theme: Theme, id: string): 
 }
 
 export function bodeControls(s: BodeSpec): Control[] {
-	const out: Control[] = [{ key: "gain", label: "Gain", min: 0.1, max: 10, step: 0.1, value: 1, unit: "x", multiplier: true }];
-	if (s.poles.length) out.push({ key: "pole", label: `First pole (${sig(s.poles[0]!)} ${s.unit})`, min: 0.1, max: 10, step: 0.1, value: 1, unit: "x", multiplier: true });
-	else if (s.zeros.length) out.push({ key: "zero", label: `First zero (${sig(s.zeros[0]!)} ${s.unit})`, min: 0.1, max: 10, step: 0.1, value: 1, unit: "x", multiplier: true });
+	const db = 20 * Math.log10(Math.abs(s.gain));
+	const out: Control[] = [{ key: "gain_db", label: "Gain", min: Math.floor(db - 20), max: Math.ceil(db + 20), step: 1, value: Number(db.toFixed(4)), unit: "dB" }];
+	const corner = (key: string, label: string, w: number) => out.push({ key, label, min: w / 10, max: w * 10, step: w / 50, value: w, unit: s.unit, log: true });
+	if (s.poles.length) corner("pole_at", "First pole at", s.poles[0]!);
+	else if (s.zeros.length) corner("zero_at", "First zero at", s.zeros[0]!);
 	return out;
 }
 
 export function applyBode(s: BodeSpec, key: string, v: number): BodeSpec {
+	if (key === "gain_db") return { ...s, gain: Math.sign(s.gain) * 10 ** (v / 20) };
 	if (!(v > 0)) return s;
+	if (key === "pole_at" && s.poles.length) return { ...s, poles: s.poles.map((p, i) => (i === 0 ? v : p)) };
+	if (key === "zero_at" && s.zeros.length) return { ...s, zeros: s.zeros.map((z, i) => (i === 0 ? v : z)) };
 	if (key === "gain") return { ...s, gain: s.gain * v };
 	if (key === "pole" && s.poles.length) return { ...s, poles: s.poles.map((p, i) => (i === 0 ? p * v : p)) };
 	if (key === "zero" && s.zeros.length) return { ...s, zeros: s.zeros.map((z, i) => (i === 0 ? z * v : z)) };

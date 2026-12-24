@@ -36,6 +36,10 @@ export interface GraphParam {
 	max: number;
 	step: number;
 	unit: string;
+	/** The tutor's own lines for this slider: what to try, what to notice, and the value that shows it. */
+	try?: string;
+	notice?: string;
+	goal?: number;
 }
 
 export type GraphCurve =
@@ -159,6 +163,7 @@ export function parseGraph(raw: Raw): GraphSpec {
 			max = value > 0 ? value * 2 : value < 0 ? 0 : 10;
 		}
 		const step = optNum(r, "step", { min: 0, open: true }) ?? niceStep(max - min, 40);
+		const goal = optNum(r, "goal");
 		return {
 			name,
 			label: str(r, "label", name) || name,
@@ -167,6 +172,10 @@ export function parseGraph(raw: Raw): GraphSpec {
 			max,
 			step,
 			unit: str(r, "unit", ""),
+			...(r.try !== undefined ? { try: str(r, "try") } : {}),
+			...(r.notice !== undefined ? { notice: str(r, "notice") } : {}),
+			// a goal outside the track, or where the slider starts, cannot be reached: any move counts instead
+			...(goal !== undefined && goal >= min && goal <= max && goal !== value ? { goal } : {}),
 		};
 	});
 
@@ -875,6 +884,9 @@ export function graphControls(s: GraphSpec): Control[] {
 		step: p.step,
 		value: p.value,
 		unit: p.unit,
+		try: p.try,
+		notice: p.notice,
+		goal: p.goal,
 	}));
 }
 

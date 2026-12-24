@@ -1,3 +1,4 @@
+import { withSliderKit } from "../../../lib/slider/kit.ts";
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { Usage } from "@earendil-works/pi-ai";
@@ -59,7 +60,17 @@ Runtime contract (the document runs in a sandboxed iframe, sandbox="allow-script
 
 Build quality:
 - The demo must directly serve the brief: every control named in the brief must exist and do the thing.
-- Controls need labels; sliders/inputs need current-value readouts. A learner should operate it unguided.
+- For every slider call the function the app provides (do not write your own range inputs or slider CSS):
+  cruxSlider(hostElement, { name: "Sampling rate", unit: "samples/s", min: 3, max: 40, step: 1, value: 20,
+  marks: [{ at: 10, label: "Twice the signal" }], log: false, onChange: (v) => { … } })
+  It returns { set(v), value } and is ready before your script runs. It shows the name, the value and its unit,
+  − and + buttons, and the marks. Mark the values that matter (a limit, a balance, a peak), at most 3, short names.
+- Leave out a slider that only makes every number bigger. At most 2 sliders at first; keep the rest behind "More".
+- Above the sliders put one short line, "Try this", naming one thing to do. Once it is done, replace it with
+  "What to notice": what happened and why, in one or two plain sentences.
+- Other controls need labels and current values. A learner should operate it unguided.
+- Colours come from CSS variables that are set for you: var(--foreground), var(--card), var(--muted-foreground),
+  var(--border), and var(--a2) for the one thing that moves or matters. Respect prefers-reduced-motion.
 - Smooth enough interaction; requestAnimationFrame for animation, not setInterval when it matters.
 - Dark-mode neutral: pick a clean light background for the demo area so it reads on any card.
 
@@ -129,7 +140,7 @@ export function createDemoBuilderTools(
 				if (reason) return `HEADLESS UNAVAILABLE: ${reason}`;
 				let result: DemoRunResult;
 				try {
-					result = await headless.runDemo(state.html, probe ? { probe } : undefined);
+					result = await headless.runDemo(withSliderKit(state.html), probe ? { probe } : undefined);
 				} catch (err) {
 					const msg = err instanceof Error ? err.message : String(err);
 					onActivity?.("run_demo: browser error");
@@ -237,7 +248,7 @@ export async function runDemoBuilder(input: DemoBuilderInput, opts: DemoBuilderO
 		opts.onActivity?.("final verification");
 		let verify: DemoRunResult;
 		try {
-			verify = await headless.runDemo(state.html);
+			verify = await headless.runDemo(withSliderKit(state.html));
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			return { title, html: "", tested: true, notes: `FAILED: final verification crashed — ${msg}` };

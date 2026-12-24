@@ -163,7 +163,7 @@ export function drawPhasor(s: PhasorSpec, _sol: Solution, theme: Theme, id: stri
 
 export function phasorControls(s: PhasorSpec): Control[] {
 	const p = s.phasors[s.phasors.length - 1]!;
-	return [{ key: "angle", label: `${p.label} angle`, min: -180, max: 180, step: 1, value: Math.round(norm(p.angle)), unit: "°" }];
+	return [{ key: "angle", label: `Angle of ${p.label}`, min: -180, max: 180, step: 1, value: Math.round(norm(p.angle)), unit: "°" }];
 }
 
 export function applyPhasor(s: PhasorSpec, key: string, v: number): PhasorSpec {

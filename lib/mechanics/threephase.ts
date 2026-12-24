@@ -747,11 +747,6 @@ function roundStep(v: number, step: number): number {
 }
 
 export function threephaseControls(s: ThreephaseSpec): Control[] {
-	const v0 = s.source.V_line;
-	const vStep = v0 >= 200 ? 10 : v0 >= 50 ? 5 : 1;
-	const vMin = Math.max(vStep, roundStep(v0 * 0.25, vStep));
-	const vMax = Math.max(vMin + vStep * 4, roundStep(v0 * 2, vStep));
-
 	const z0 = s.load.Z[0];
 	const zMag = Math.hypot(z0.r, z0.x);
 	const zStep = zMag >= 50 ? 2 : zMag >= 10 ? 0.5 : 0.2;
@@ -781,11 +776,10 @@ export function threephaseControls(s: ThreephaseSpec): Control[] {
 	}
 	const xVal = Math.min(xMax, Math.max(xMin, roundStep(z0.x, zStep)));
 
-	const rLabel = s.load.balanced ? "R" : "Ra";
-	const xLabel = s.load.balanced ? "X" : "Xa";
+	const rLabel = s.load.balanced ? "Resistance R" : "Resistance Ra";
+	const xLabel = s.load.balanced ? "Reactance X" : "Reactance Xa";
 
 	return [
-		{ key: "V_line", label: "V_line", min: vMin, max: vMax, step: vStep, value: roundStep(v0, vStep), unit: "V" },
 		{ key: "R", label: rLabel, min: rMin, max: rMax, step: zStep, value: rVal, unit: "Ω" },
 		{ key: "X", label: xLabel, min: xMin, max: xMax, step: zStep, value: xVal, unit: "Ω" },
 	];

@@ -14,48 +14,66 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useIsCodeFenceIncomplete } from "streamdown";
 import { CopyCorner } from "@/components/md-blocks";
-import { analyze, applyControls, compareClaimed, controlsFor, parseFbd } from "@/lib/mechanics";
-import type { Analysis, Control, Theme } from "@/lib/mechanics";
+import { FigureCheck } from "@/components/figure-check";
+import { LessonSlider } from "@/components/lesson-slider";
+import { TrussCut } from "@/components/truss-cut";
+import { analyze, applyControls, compareClaimed, controlsFor, liveControls, parseFbd, watched } from "@/lib/mechanics";
+import type { Analysis, Control, Spec, Theme, Watched } from "@/lib/mechanics";
+import { hideSolved, questionSpec } from "@/lib/mechanics/question-figure";
+import { sig } from "@/lib/mechanics/scene";
 import { hash } from "@/lib/mechanics/util";
+import { fromTrack, reached, settle, toTrack } from "@/lib/slider/value";
 
 /** The app's own tokens, resolved by the browser: the figure follows the theme. */
 const THEME: Theme = {
 	fg: "var(--foreground)",
 	bg: "var(--background)",
-	accent: "var(--primary)",
+	// the wallpaper's colour, darkened or lightened towards the text so thin lines and small labels read
+	accent: "color-mix(in srgb, var(--a2, var(--primary)) 62%, var(--foreground))",
 	muted: "var(--muted-foreground)",
 };
 
-const fmt = (n: number, step: number) => {
-	const decimals = Math.max(0, Math.min(4, Math.ceil(-Math.log10(step || 1))));
-	return n.toFixed(decimals);
-};
+type Shown = { ok: true; a: Analysis; controls: Control[]; watch: Watched[]; w: number; h: number } | { ok: false; error: string };
 
-type Shown = { ok: true; a: Analysis; controls: Control[]; w: number; h: number } | { ok: false; error: string };
+const rooms = new Map<string, { w: number; h: number }>();
+
+/**
+ * The holder keeps one shape while a slider moves: the biggest figure any one slider can make. Drawing both ends of
+ * every slider is slow (up to 0.1 s), so it happens once for each figure, not on every step of a drag.
+ */
+function roomFor(text: string, spec: Spec): { w: number; h: number } {
+	const known = rooms.get(text);
+	if (known) return known;
+	const room = { w: 0, h: 0 };
+	for (const c of controlsFor(spec)) {
+		for (const v of [c.min, c.max]) {
+			try {
+				const f = analyze({ spec: applyControls(spec, { [c.key]: v }), claimed: {} }, THEME, "x", false).figure.viewBox;
+				room.w = Math.max(room.w, f.w);
+				room.h = Math.max(room.h, f.h);
+			} catch {
+				/* a slider end the solver refuses: ignore it for sizing */
+			}
+		}
+	}
+	if (rooms.size >= 60) rooms.delete(rooms.keys().next().value!);
+	rooms.set(text, room);
+	return room;
+}
 
 /** Everything the block needs for one spec text and one set of slider values. */
 export function show(spec: string, values: Record<string, number>, prefix = `fbd${hash(spec)}`): Shown {
 	const r = parseFbd(spec);
 	if (!r.ok) return r;
 	try {
-		const controls = controlsFor(r.parsed.spec);
+		const controls = liveControls(r.parsed.spec, values);
 		const moved = Object.keys(values).length > 0;
 		const a = analyze({ spec: applyControls(r.parsed.spec, values), claimed: r.parsed.claimed }, THEME, prefix, !moved);
-		// The holder keeps one shape while a slider moves: the biggest figure the sliders can make.
-		let w = a.figure.viewBox.w;
-		let h = a.figure.viewBox.h;
-		for (const c of controls) {
-			for (const v of [c.min, c.max]) {
-				try {
-					const f = analyze({ spec: applyControls(r.parsed.spec, { ...values, [c.key]: v }), claimed: {} }, THEME, "x", false).figure.viewBox;
-					w = Math.max(w, f.w);
-					h = Math.max(h, f.h);
-				} catch {
-					/* a slider end the solver refuses (a joint's members lined up): ignore it for sizing */
-				}
-			}
-		}
-		return { ok: true, a, controls, w, h };
+		const room = roomFor(spec, r.parsed.spec);
+		const w = Math.max(room.w, a.figure.viewBox.w);
+		const h = Math.max(room.h, a.figure.viewBox.h);
+		const watch = watched(r.parsed.spec, a);
+		return { ok: true, a, controls, watch, w, h };
 	} catch (e) {
 		return { ok: false, error: `${r.parsed.spec.kind}: ${e instanceof Error ? e.message : String(e)}` };
 	}
@@ -73,6 +91,8 @@ export function FbdError({ spec, error }: { spec: string; error: string }) {
 		</div>
 	);
 }
+
+const num = (v: number) => sig(Math.abs(v) < 1e-9 ? 0 : v).replace("-", "−");
 
 /** Keyed on the spec: a regenerated message starts with fresh slider positions. */
 /** One full sweep of a playable slider (a crank turn) takes this long; frames are capped near 24 per second. */
@@ -120,6 +140,9 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 	const uid = useId().replace(/\W/g, "");
 	const prefix = `fbd${hash(spec)}${uid}`;
 	const [values, setValues] = useState<Record<string, number>>(initialValues ?? {});
+	const [active, setActive] = useState<string | undefined>(() => Object.keys(initialValues ?? {})[0]);
+	const [cutting, setCutting] = useState(false);
+	const [solved, setSolved] = useState<"no" | "yes" | "shown">("no");
 	const lastGood = useRef<Extract<Shown, { ok: true }> | null>(null);
 	const raw = useMemo<Shown | null>(() => (incomplete ? null : show(spec, values, prefix)), [spec, values, incomplete, prefix]);
 	let shown = raw;
@@ -142,8 +165,66 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 		);
 	}
 	if (!shown.ok) return <FbdError spec={spec} error={shown.error} />;
-	const { a, controls, w, h } = shown;
-	const moved = Object.keys(values).length > 0;
+	const { a, controls, watch, w, h } = shown;
+	// A practice figure: the student is still working it out, so only what the question gives is written on it.
+	const asked = JSON.parse(spec) as Record<string, unknown>;
+	if (asked.practice === true && a.spec.kind !== "truss" && solved !== "shown") {
+		const q = show(JSON.stringify(questionSpec(asked)), {}, prefix);
+		if (!q.ok) return <FbdError spec={spec} error={q.error} />;
+		return (
+			<div data-testid="md-fbd" data-streamdown="fbd" className="my-4">
+				<div
+					className="mx-auto w-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full"
+					style={{ maxWidth: `${Math.round(q.w)}px`, maxHeight: "24rem", aspectRatio: `${Math.round(q.w)} / ${Math.round(q.h)}` }}
+					data-testid="md-fbd-figure"
+					dangerouslySetInnerHTML={{ __html: hideSolved(q.a.figure.svg, asked, q.a.solution.values) }}
+				/>
+				<FigureCheck spec={spec} onReveal={() => setSolved("shown")} />
+			</div>
+		);
+	}
+	// Method of sections, done by the student. The solved figure would give it away, so the tool takes its place.
+	const truss = a.spec.kind === "truss" && a.solution.values.DI === 0 && a.spec.members.length > 3 ? a.spec : null;
+	if (truss?.practice && solved === "shown") return <FbdFigure spec={JSON.stringify({ ...JSON.parse(spec), practice: false })} />;
+	if (truss && (cutting || truss.practice))
+		return (
+			<div data-testid="md-fbd" data-streamdown="fbd" className="my-4">
+				<TrussCut
+					spec={truss}
+					onSolved={() => setSolved("yes")}
+					closeLabel={truss.practice ? "See every force" : undefined}
+					onClose={truss.practice ? (solved === "yes" ? () => setSolved("shown") : undefined) : () => setCutting(false)}
+				/>
+			</div>
+		);
+	const moved = controls.some((c) => values[c.key] !== undefined && values[c.key] !== c.value);
+	const set = (key: string, v: number) => {
+		setActive(key);
+		setValues((p) => ({ ...p, [key]: v }));
+	};
+	const lesson = controls.find((c) => c.key === active) ?? controls.find((c) => !c.more);
+	const done = lesson ? reached(lesson, values[lesson.key] ?? lesson.value) : false;
+	const slider = (c: Control) => {
+		const v = values[c.key] ?? c.value;
+		return (
+			<LessonSlider key={c.key} control={c} value={v} onChange={(next) => set(c.key, next)}>
+				{c.play && (
+					<PlayButton
+						label={c.label}
+						onStep={(dt) => {
+							setActive(c.key);
+							setValues((p) => {
+								const t = toTrack(c, p[c.key] ?? c.value) + dt / SWEEP_MS;
+								// marks do not hold a playing slider back
+								return { ...p, [c.key]: settle({ ...c, marks: undefined }, fromTrack(c, t > 1 ? t - 1 : t), c.min) };
+							});
+						}}
+					/>
+				)}
+			</LessonSlider>
+		);
+	};
+	const extra = controls.filter((c) => c.more);
 	return (
 		<div data-testid="md-fbd" data-streamdown="fbd" className="group/md relative my-4">
 			<CopyCorner className="absolute top-0 right-0 z-10" getText={() => spec} label="Copy figure spec" />
@@ -153,50 +234,50 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 				data-testid="md-fbd-figure"
 				dangerouslySetInnerHTML={{ __html: a.figure.svg }}
 			/>
-			{controls.length > 0 && (
-				<div className="mx-auto mt-3 grid max-w-xl gap-x-6 gap-y-1.5 sm:grid-cols-2" data-testid="md-fbd-controls">
-					{controls.map((c) => {
-						const v = values[c.key] ?? c.value;
-						return (
-							<div key={c.key} className="flex items-center gap-2">
-							<label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
-								<span className="w-24 shrink-0 break-words leading-tight">{c.label}</span>
-								<input
-									type="range"
-									className="min-w-0 flex-1 accent-[var(--primary)]"
-									min={c.min}
-									max={c.max}
-									step={c.step}
-									value={v}
-									aria-label={c.label}
-									onChange={(e) => {
-										const next = Number(e.target.value);
-										setValues((p) => ({ ...p, [c.key]: next }));
-									}}
-								/>
-								<span className="w-20 shrink-0 text-right text-foreground tabular-nums">
-									{c.multiplier ? "×" : ""}
-									{fmt(v, c.step)}
-									{c.multiplier ? "" : ` ${c.unit}`.trimEnd()}
-								</span>
-							</label>
-							{c.play && (
-								<PlayButton
-									label={c.label}
-									onStep={(dt) =>
-										setValues((p) => {
-											const cur = p[c.key] ?? c.value;
-											const raw = cur + ((c.max - c.min) * dt) / SWEEP_MS;
-											const next = raw > c.max ? c.min + (raw - c.max) : raw;
-											return { ...p, [c.key]: Math.round(next / c.step) * c.step };
-										})
-									}
-								/>
-							)}
-							</div>
-						);
-					})}
+			{truss && (
+				<div className="mt-2 flex justify-center">
+					<button type="button" data-testid="md-fbd-cut" className="min-h-9 rounded-[10px] border border-border bg-card px-3.5 text-[15px] font-medium text-foreground transition-transform hover:bg-accent active:scale-[.97]" onClick={() => setCutting(true)}>
+						Cut it yourself
+					</button>
 				</div>
+			)}
+			{lesson?.try && lesson.notice && (
+				<div className="mx-auto mt-3 max-w-xl border-l-[3px] border-[var(--a2)] py-0.5 pl-3" data-testid="md-fbd-hint" aria-live="polite">
+					<p className="text-xs font-semibold text-muted-foreground">{done ? "What to notice" : "Try this"}</p>
+					<p className="text-[15px] leading-snug text-foreground">
+						{done ? lesson.notice : lesson.try}
+						{!done && lesson.goal !== undefined && (
+							<button type="button" className="ml-2 min-h-7 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => set(lesson.key, lesson.goal!)}>
+								Show me
+							</button>
+						)}
+					</p>
+				</div>
+			)}
+			{controls.length > 0 && (
+				<div className="mx-auto mt-2 max-w-xl" data-testid="md-fbd-controls">
+					{controls.filter((c) => !c.more).map(slider)}
+					{extra.length > 0 && (
+						<details data-testid="md-fbd-more">
+							<summary className="cursor-pointer py-1.5 text-sm text-muted-foreground hover:text-foreground">More to change</summary>
+							{extra.map(slider)}
+						</details>
+					)}
+				</div>
+			)}
+			{controls.length > 0 && watch.length > 0 && (
+				<dl className="mx-auto mt-2 grid max-w-xl grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-2 border-t border-border pt-3" data-testid="md-fbd-results">
+					{watch.map((x) => (
+						<div key={x.key}>
+							<dt className="text-xs text-muted-foreground">{x.name}</dt>
+							<dd className="text-base font-semibold text-foreground tabular-nums">
+								{num(x.now)}
+								{x.unit ? ` ${x.unit}` : ""}
+							</dd>
+							<dd className="min-h-4 text-xs text-muted-foreground tabular-nums">{!moved || !Number.isFinite(x.was) ? "" : num(x.now) === num(x.was) ? "no change" : `was ${num(x.was)}`}</dd>
+						</div>
+					))}
+				</dl>
 			)}
 			{warning && (
 				<p data-testid="md-fbd-warning" role="alert" className="mx-auto mt-2 max-w-xl text-sm text-destructive">
@@ -207,7 +288,7 @@ function FbdFigure({ spec, initialValues }: { spec: string; initialValues?: Reco
 				<span className="font-medium text-foreground">Crux check:</span> {a.solution.lines.join(" · ")}
 				{a.solution.breaking ? ` · ${a.solution.breaking}` : ""}
 				{moved && (
-					<button type="button" className="ml-2 text-xs underline underline-offset-2 hover:text-foreground" onClick={() => setValues({})}>
+					<button type="button" className="ml-2 text-xs underline underline-offset-2 hover:text-foreground" onClick={() => { setValues({}); setActive(undefined); }}>
 						Reset
 					</button>
 				)}

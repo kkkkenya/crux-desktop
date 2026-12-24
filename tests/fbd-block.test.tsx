@@ -32,11 +32,22 @@ describe("md-blocks: fbd fence", () => {
 		assert.match(html, /<svg class="fbd-fig fig"[^>]*viewBox="/, "the drawn figure is inline");
 		assert.ok(html.includes("N = 42.5 N"), "the N arrow is labelled with the solved value");
 		assert.ok(html.includes('data-testid="md-fbd-controls"'), "sliders are present");
-		assert.match(html, /aria-label="Angle"[^>]*type="range"|type="range"[^>]*aria-label="Angle"/, "the angle slider");
+		assert.match(html, /aria-label="Slope angle"[^>]*type="range"|type="range"[^>]*aria-label="Slope angle"/, "the angle slider");
 		assert.match(html, /Crux check:<\/span> W = 49\.1 N, N = 42\.5 N/, "the solved values are shown");
 		assert.match(html, /aria-label="Copy figure spec"/, "the corner copy takes the spec");
 		assert.ok(!html.includes("md-fbd-error"));
 		assert.ok(!/NaN|undefined/.test(html.replace(/<style>[\s\S]*?<\/style>/g, "")), "no NaN or undefined in the block");
+	});
+
+	it("gives a truss a way to do the cut yourself, and a practice truss opens on it with no answers", () => {
+		const truss = '"nodes":{"A":[0,0],"B":[4,0],"C":[8,0],"D":[12,0],"E":[4,3],"F":[8,3]},"members":["AB","BC","CD","AE","BE","EF","BF","CF","DF"],"supports":{"A":"pin","D":"roller"},"loads":[{"node":"B","Fy":-20},{"node":"C","Fy":-10}]';
+		const solved = render(fence(`{"kind":"truss",${truss}}`));
+		assert.ok(solved.includes("Cut it yourself"));
+		assert.ok(solved.includes("Crux check"));
+		const own = render(fence(`{"kind":"truss",${truss},"practice":true,"find":"BC"}`));
+		assert.ok(own.includes('data-testid="truss-cut"'));
+		assert.match(own, /Cut the truss through BC/);
+		assert.ok(!/Crux check|\(T\)|\(C\)|Ay =/.test(own), "nothing solved is shown");
 	});
 
 	it("draws each kind through the fence", () => {

@@ -1,4 +1,5 @@
 import type { KindDef } from "./registry.ts";
+import { niceStep } from "./plot.ts";
 import { Scene, sig } from "./scene.ts";
 import type { Control, Figure, Solution, Theme } from "./types.ts";
 import { SpecError } from "./types.ts";
@@ -19,6 +20,8 @@ export interface ShaftSpec {
 	/** shear modulus, GPa */
 	Gpa?: number;
 	material?: Material;
+	/** The diameter in the question, kept when the slider changes d, so the drawing gets thicker with it. */
+	dDrawn?: number;
 }
 
 export function parseShaft(raw: Raw): ShaftSpec {
@@ -86,7 +89,7 @@ const S = 340;
 export function drawShaft(s: ShaftSpec, sol: Solution, theme: Theme, id: string): Figure {
 	const sc = new Scene();
 	const X = (x: number) => (S * x) / s.length;
-	const h = 22;
+	const h = 22 * Math.min(2, Math.max(0.5, s.d / (s.dDrawn ?? s.d)));
 	sc.rect(0, -h, S, 2 * h, "body");
 	if (s.di > 0) {
 		sc.line(0, -h * (s.di / s.d), S, -h * (s.di / s.d), "ghost");
@@ -133,10 +136,14 @@ export function drawShaft(s: ShaftSpec, sol: Solution, theme: Theme, id: string)
 }
 
 export function shaftControls(s: ShaftSpec): Control[] {
-	return [{ key: "scale", label: "Torque", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true }];
+	const step = niceStep(s.d, 50);
+	const out: Control[] = [{ key: "d", label: s.di > 0 ? "Outer diameter" : "Diameter", min: Math.max(s.d * 0.5, s.di * 1.1), max: s.d * 2, step, value: s.d, unit: "mm" }];
+	if (s.material) out.push({ key: "scale", label: "All torques", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true });
+	return out;
 }
 
 export function applyShaft(s: ShaftSpec, key: string, v: number): ShaftSpec {
+	if (key === "d" && v > s.di) return { ...s, d: v, dDrawn: s.dDrawn ?? s.d };
 	if (key === "scale") return { ...s, torques: s.torques.map((t) => ({ ...t, T: t.T * v })) };
 	return s;
 }

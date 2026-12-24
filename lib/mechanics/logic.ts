@@ -1480,32 +1480,23 @@ export function logicControls(s: LogicSpec): Control[] {
 		return [
 			{
 				key: "probe",
-				label: "Row m",
+				label: "Input row",
 				min: 0,
 				max: maxIdx,
 				step: 1,
 				value: s.probe ?? 0,
 				unit: "",
+				choices: Array.from({ length: maxIdx + 1 }, (_, m) => s.vars.map((v, i) => `${v}=${(m >> (s.vars.length - 1 - i)) & 1}`).join(" ")),
 			},
 		];
 	}
 	if (s.seq.type === "counter") {
-		const out: Control[] = [
-			{
-				key: "clock",
-				label: "Cycles",
-				min: 4,
-				max: 12,
-				step: 1,
-				value: Math.max(4, Math.min(12, s.clock)),
-				unit: "clk",
-			},
-		];
+		const out: Control[] = [];
 		const maxMod = 1 << s.seq.n;
 		if (maxMod > 2) {
 			out.push({
 				key: "mod",
-				label: "Mod",
+				label: "Counts before it restarts",
 				min: 2,
 				max: maxMod,
 				step: 1,
@@ -1518,12 +1509,13 @@ export function logicControls(s: LogicSpec): Control[] {
 	return [
 		{
 			key: "init",
-			label: "Init Q0",
+			label: "Starting Q0",
 			min: 0,
 			max: 1,
 			step: 1,
 			value: s.init,
 			unit: "",
+			choices: ["0", "1"],
 		},
 	];
 }
@@ -1541,7 +1533,8 @@ export function applyLogic(s: LogicSpec, key: string, v: number): LogicSpec {
 		if (key === "mod" && s.seq.type === "counter") {
 			const maxMod = 1 << s.seq.n;
 			const mod = Math.max(2, Math.min(maxMod, iv));
-			return { ...s, seq: { ...s.seq, mod }, init: Math.min(s.init, mod - 1) };
+			// one full count plus one clock, so the restart is always in the picture
+			return { ...s, seq: { ...s.seq, mod }, init: Math.min(s.init, mod - 1), clock: Math.max(MIN_CLOCK_CYCLES, Math.min(MAX_CLOCK_CYCLES, mod + 1)) };
 		}
 		if (key === "init") {
 			const maxInit = s.seq.type === "counter" ? s.seq.mod - 1 : 1;

@@ -1559,11 +1559,12 @@ function firstResistor(s: NetlistSpec): NetlistElement | undefined {
 export function netlistControls(s: NetlistSpec): Control[] {
 	const out: Control[] = [];
 	const src = firstSource(s);
-	if (src) {
+	// With one source everything scales with it; with two or more, moving one shows superposition.
+	if (src && s.elements.filter((e) => e.type === "V" || e.type === "I").length > 1) {
 		const unit = src.type === "V" ? "V" : "A";
 		out.push({
 			key: "src",
-			label: src.id,
+			label: `Source ${src.id}`,
 			...niceSlider(src.value!, 0.25, 2),
 			value: src.value!,
 			unit,
@@ -1573,7 +1574,7 @@ export function netlistControls(s: NetlistSpec): Control[] {
 	if (res) {
 		out.push({
 			key: "R",
-			label: res.id,
+			label: `Resistor ${res.id}`,
 			...niceSlider(res.value!, 0.25, 4),
 			value: res.value!,
 			unit: "Ω",
@@ -1583,9 +1584,12 @@ export function netlistControls(s: NetlistSpec): Control[] {
 		out.push({
 			key: "f",
 			label: "Frequency",
-			...niceSlider(s.ac.f, 0.2, 5),
+			min: s.ac.f / 10,
+			max: s.ac.f * 10,
+			step: s.ac.f / 50,
 			value: s.ac.f,
 			unit: "Hz",
+			log: true,
 		});
 	}
 	return out;

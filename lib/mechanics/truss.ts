@@ -4,7 +4,7 @@
  * compression −, zero-force), static determinacy (m + r vs 2j), optional
  * method-of-sections three-equation working, and optional nodal displacement.
  */
-import { minus, styledLine, styledPath } from "./plot.ts";
+import { minus, niceStep, styledLine, styledPath } from "./plot.ts";
 import type { KindDef } from "./registry.ts";
 import { Scene, rad, sig } from "./scene.ts";
 import { solveStructure } from "./stiffness.ts";
@@ -42,6 +42,10 @@ export interface TrussSpec {
 	supports: Record<string, TrussSupport>;
 	loads: TrussLoad[];
 	section?: string[];
+	/** The student is still solving it: draw the question only. */
+	practice?: boolean;
+	/** The member whose force is wanted (method of sections). */
+	find?: string;
 }
 
 const MAX_NODES = 32;
@@ -335,6 +339,15 @@ export function parseTruss(raw: Raw): TrussSpec {
 		}
 	}
 
+	if (raw.practice !== undefined && typeof raw.practice !== "boolean") throw new SpecError(`"practice" must be true or false.`);
+	let find: string | undefined;
+	if (raw.find !== undefined && raw.find !== null) {
+		const want = str(raw, "find").trim();
+		const back = members.find((m) => m.id === want || `${m.to}${m.from}` === want || `${m.to}-${m.from}` === want);
+		if (!back) throw new SpecError(`"find" references unknown member "${want}".`);
+		find = back.id;
+	}
+
 	return {
 		kind: "truss",
 		unit,
@@ -346,6 +359,8 @@ export function parseTruss(raw: Raw): TrussSpec {
 		supports,
 		loads,
 		...(section ? { section } : {}),
+		...(raw.practice === true ? { practice: true } : {}),
+		...(find ? { find } : {}),
 	};
 }
 
@@ -667,6 +682,11 @@ export function solveTruss(s: TrussSpec): Solution {
 	const mCount = s.members.length;
 	const lines: string[] = [];
 
+	if (s.practice) {
+		lines.push(`${mCount} members, ${jCount} joints, ${reactionCount} support forces${s.find ? `; find the force in ${s.find}` : ""}`);
+		return { values, lines, warnings };
+	}
+
 	// Line 1: Reactions & sign convention.
 	lines.push(`Reactions (${fu}, +x right, +y up): ${reactionParts.join(", ")}`);
 
@@ -922,7 +942,7 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 	// Header
 	const di = sol.values.DI ?? 0;
 	const headLeft = `Truss (${s.forceUnit}, ${s.unit})`;
-	const headRight = di === 0 ? "Determinate (DI = 0)" : `Indeterminate (DI = ${di})`;
+	const headRight = s.practice ? (s.find ? `Find the force in ${s.find}` : "") : di === 0 ? "Determinate (DI = 0)" : `Indeterminate (DI = ${di})`;
 	sc.text(10, 14, headLeft, { anchor: "start", small: true });
 	placed.push(boxOf(10, 14, headLeft, "start", true));
 	sc.text(W - 10, 14, headRight, { anchor: "end", small: true });
@@ -997,7 +1017,9 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 		const y2 = p2[1] - uy * t;
 
 		const isZero = Math.abs(f) <= ZERO_FORCE_REL_TOL * maxMemberF;
-		if (isZero) {
+		if (s.practice) {
+			styledLine(sc, x1, y1, x2, y2, m.id === s.find ? "curve" : "body", `stroke-width:${m.id === s.find ? 4 : 2.6};stroke-linecap:round`);
+		} else if (isZero) {
 			styledLine(sc, x1, y1, x2, y2, "ghost", "stroke-width:1.8;stroke-dasharray:5 4");
 		} else if (f > 0) {
 			styledLine(sc, x1, y1, x2, y2, "curve", "stroke-width:2.8;stroke-linecap:round");
@@ -1014,7 +1036,7 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 
 	// Section cut dashed path (when s.section is provided)
 	let cutLabelAnchor: { pt: Pt; dir: Pt } | null = null;
-	if (s.section && s.section.length > 0) {
+	if (!s.practice && s.section && s.section.length > 0) {
 		const memberById = new Map(s.members.map((m) => [m.id, m]));
 		const mids: Pt[] = s.section.map((mid) => {
 			const m = memberById.get(mid)!;
@@ -1098,7 +1120,7 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 		if (Math.abs(l.Fx) > ZERO_FORCE_ABS_TOL) extMags.push(Math.abs(l.Fx));
 		if (Math.abs(l.Fy) > ZERO_FORCE_ABS_TOL) extMags.push(Math.abs(l.Fy));
 	}
-	for (const [nodeId, sup] of Object.entries(s.supports)) {
+	for (const [nodeId, sup] of Object.entries(s.practice ? {} : s.supports)) {
 		if (sup === "pin") extMags.push(Math.abs(sol.values[`${nodeId}x`] ?? 0));
 		extMags.push(Math.abs(sol.values[`${nodeId}y`] ?? 0));
 	}
@@ -1170,6 +1192,7 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 	for (const [nodeId, sup] of Object.entries(s.supports)) {
 		const [px, py] = screen.get(nodeId)!;
 		const ySupBot = supportBottom.get(nodeId) ?? py + 18;
+		if (s.practice) continue;
 		const ry = sol.values[`${nodeId}y`] ?? 0;
 		if (Math.abs(ry) > ZERO_FORCE_REL_TOL * maxExtF) {
 			const len = scaleLen(Math.abs(ry), maxExtF, 34, 46);
@@ -1229,7 +1252,7 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 	}
 
 	// 4. Place member force labels ("16.7 (C)", "13.3 (T)", "0")
-	for (let i = 0; i < s.members.length; i++) {
+	for (let i = 0; i < s.members.length && !s.practice; i++) {
 		const m = s.members[i]!;
 		const f = forces[i]!;
 		const p1 = screen.get(m.from)!;
@@ -1307,6 +1330,8 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 		yFooterBase = yDim + 24;
 	}
 
+	if (s.practice) return sc.finish(theme, id);
+
 	// Compact visual legend row (Tension, Compression, Zero-force)
 	const yLeg = yFooterBase + 18;
 	const legItems: { label: string; kind: "T" | "C" | "0" }[] = [
@@ -1341,32 +1366,11 @@ export function drawTruss(s: TrussSpec, sol: Solution, theme: Theme, id: string)
 
 export function trussControls(s: TrussSpec): Control[] {
 	const out: Control[] = [];
-	const hasLoad = s.loads.some((l) => Math.abs(l.Fx) > ZERO_FORCE_ABS_TOL || Math.abs(l.Fy) > ZERO_FORCE_ABS_TOL);
-	if (hasLoad) {
-		out.push({
-			key: "scale",
-			label: "Load size",
-			min: 0.1,
-			max: 2.5,
-			step: 0.05,
-			value: 1,
-			unit: "x",
-			multiplier: true,
-		});
-	}
+	if (s.practice) return out;
 	const ys = Object.values(s.nodes).map((p) => p[1]);
 	const spanY = Math.max(...ys) - Math.min(...ys);
 	if (spanY > MIN_MEMBER_LENGTH) {
-		out.push({
-			key: "depth",
-			label: "Truss height",
-			min: 0.5,
-			max: 2.0,
-			step: 0.05,
-			value: 1,
-			unit: "x",
-			multiplier: true,
-		});
+		out.push({ key: "height", label: "Truss height", min: spanY * 0.5, max: spanY * 2, step: niceStep(spanY, 20), value: spanY, unit: s.unit });
 	}
 	return out;
 }
@@ -1379,6 +1383,10 @@ export function applyTruss(s: TrussSpec, key: string, v: number): TrussSpec {
 			...s,
 			loads: s.loads.map((l) => ({ ...l, Fx: l.Fx * k, Fy: l.Fy * k })),
 		};
+	}
+	if (key === "height" && v > 0) {
+		const ys = Object.values(s.nodes).map((p) => p[1]);
+		return applyTruss(s, "depth", v / (Math.max(...ys) - Math.min(...ys)));
 	}
 	if (key === "depth") {
 		const k = Math.max(0.2, v);

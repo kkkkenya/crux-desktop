@@ -250,12 +250,12 @@ export function drawIncline(s: InclineSpec, sol: Solution, theme: Theme, id: str
 }
 
 export function inclineControls(s: InclineSpec): Control[] {
-	const out: Control[] = [{ key: "angle", label: "Angle", min: 1, max: 89, step: 1, value: Math.round(s.angle), unit: "°" }];
+	const out: Control[] = [{ key: "angle", label: "Slope angle", min: 1, max: 89, step: 1, value: Math.round(s.angle), unit: "°" }];
 	const mu = s.mu_s ?? s.mu_k;
-	if (mu !== undefined) out.push({ key: "mu", label: "μ", min: 0, max: 1.2, step: 0.01, value: mu, unit: "" });
+	if (mu !== undefined) out.push({ key: "mu", label: "Friction μ", min: 0, max: 1.2, step: 0.01, value: mu, unit: "" });
 	if (s.applied) {
 		const top = Math.max(s.applied.value * 2.5, 1);
-		out.push({ key: "applied", label: s.applied.label, min: 0, max: Number(top.toPrecision(2)), step: Number((top / 200).toPrecision(1)), value: s.applied.value, unit: "N" });
+		out.push({ key: "applied", label: `Force ${s.applied.label}`, min: 0, max: Number(top.toPrecision(2)), step: Number((top / 200).toPrecision(1)), value: s.applied.value, unit: "N" });
 	}
 	return out;
 }

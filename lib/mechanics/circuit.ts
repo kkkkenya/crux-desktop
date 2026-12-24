@@ -443,16 +443,23 @@ function firstR(n: CircuitNode): Extract<CircuitNode, { t: "el" }> | undefined {
 	return elems(n).find((e) => e.type === "R");
 }
 
+/** The frequency where X_L = X_C, for a circuit with one inductor and one capacitor. */
+export function resonance(s: CircuitSpec): number | undefined {
+	const L = elems(s.network).filter((e) => e.type === "L");
+	const C = elems(s.network).filter((e) => e.type === "C");
+	if (s.source.type !== "ac" || L.length !== 1 || C.length !== 1) return undefined;
+	return 1 / (2 * Math.PI * Math.sqrt(L[0]!.value * C[0]!.value));
+}
+
 export function circuitControls(s: CircuitSpec): Control[] {
 	const out: Control[] = [];
-	const v = nice(s.source.V, 0.25, 2);
-	out.push({ key: "V", label: "Source voltage", ...v, value: s.source.V, unit: "V" });
 	if (s.source.type === "ac") {
-		const f = nice(s.source.f, 0.1, 5);
-		out.push({ key: "f", label: "Frequency", ...f, value: s.source.f, unit: "Hz" });
+		const f0 = resonance(s) ?? s.source.f;
+		const near = f0 / s.source.f < 100 && f0 / s.source.f > 0.01 ? f0 : s.source.f;
+		out.push({ key: "f", label: "Frequency", min: Math.min(s.source.f, near) / 10, max: Math.max(s.source.f, near) * 10, step: s.source.f / 50, value: s.source.f, unit: "Hz", log: true });
 	} else {
 		const r = firstR(s.network);
-		if (r) out.push({ key: "R", label: `${r.label}`, ...nice(r.value, 0.25, 4), value: r.value, unit: "Ω" });
+		if (r) out.push({ key: "R", label: `Resistor ${r.label}`, ...nice(r.value, 0.25, 4), value: r.value, unit: "Ω" });
 	}
 	return out;
 }

@@ -933,13 +933,14 @@ function speedControl(s: MechanismSpec): Control {
 export function mechanismControls(s: MechanismSpec): Control[] {
 	const thVal = Math.abs(s.theta - 360) < 1e-9 ? 360 : Math.round(norm360(s.theta));
 	const out: Control[] = [
-		{ key: "theta", label: "Crank θ", min: 0, max: 360, step: 1, value: thVal, unit: "°", play: true },
-		speedControl(s),
+		{ key: "theta", label: "Crank angle", min: 0, max: 360, step: 1, value: thVal, unit: "°", play: true },
 	];
+	// On a velocity diagram the speed only changes the scale.
+	if (s.diagram === "acceleration") out.push(speedControl(s));
 	if (s.type === "slider_crank") {
 		const minRatio = ((s.r + Math.abs(s.offset)) * 1.05) / s.l;
-		const minScale = Math.min(1, Math.max(0.5, Math.ceil(minRatio * 20) / 20));
-		out.push({ key: "l_scale", label: "Rod length l", min: minScale, max: 2, step: 0.05, value: 1, unit: "x", multiplier: true });
+		const minScale = Math.min(1, Math.max(0.5, minRatio));
+		out.push({ key: "l", label: "Rod length", min: s.l * minScale, max: s.l * 2, step: niceStep(s.l, 40), value: s.l, unit: "m" });
 	}
 	return out;
 }

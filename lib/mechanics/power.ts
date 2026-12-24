@@ -163,7 +163,7 @@ export function powerControls(s: PowerSpec): Control[] {
 	const t = derive(s);
 	const floor2 = Math.floor(t.pf * 100) / 100;
 	const out: Control[] = [{ key: "pf", label: "Power factor", min: Math.min(0.3, floor2), max: 1, step: 0.01, value: Number(t.pf.toFixed(2)), unit: "" }];
-	if (s.correct_to !== undefined) out.push({ key: "correct_to", label: "Corrected pf", min: Math.min(0.8, floor2), max: 1, step: 0.001, value: s.correct_to, unit: "" });
+	if (s.correct_to !== undefined) out.push({ key: "correct_to", label: "Corrected pf", min: Math.min(0.8, floor2), max: 1, step: 0.01, value: s.correct_to, unit: "" });
 	return out;
 }
 

@@ -1937,9 +1937,6 @@ function iRatioMemberIndex(s: FrameSpec): number {
 
 export function frameControls(s: FrameSpec): Control[] {
 	const out: Control[] = [];
-	if (s.loads.length > 0) {
-		out.push({ key: "scale", label: "Load size", min: 0.1, max: 2.5, step: 0.05, value: 1, unit: "x", multiplier: true });
-	}
 	const moveIdx = movableLoadIndex(s);
 	if (moveIdx >= 0) {
 		const load = s.loads[moveIdx]!;
@@ -1950,7 +1947,7 @@ export function frameControls(s: FrameSpec): Control[] {
 			const L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
 			out.push({
 				key: "pos",
-				label: `${load.label} on ${m.id}`,
+				label: `Position of ${load.label} on ${m.id}`,
 				min: 0,
 				max: L,
 				step: niceStep(L, 50),
@@ -1964,7 +1961,7 @@ export function frameControls(s: FrameSpec): Control[] {
 		const m = s.members[idx]!;
 		out.push({
 			key: "i_ratio",
-			label: `I(${m.id}) scale`,
+			label: s.members.length > 1 ? `Stiffness of ${m.id} compared with now` : `Stiffness of ${m.id}`,
 			min: 0.25,
 			max: 4,
 			step: 0.05,

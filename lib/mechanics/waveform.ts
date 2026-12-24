@@ -172,9 +172,9 @@ export function drawWaveform(s: WaveformSpec, sol: Solution, theme: Theme, id: s
 }
 
 export function waveformControls(s: WaveformSpec): Control[] {
-	const i = s.signals.length > 1 ? 1 : 0;
-	const g = s.signals[i]!;
-	return [{ key: "phase", label: `${g.label} phase`, min: -180, max: 180, step: 1, value: Math.round(Math.max(-180, Math.min(180, g.phase))), unit: "°" }];
+	const g = s.signals[1];
+	if (!g) return []; // one wave has nothing to be compared with
+	return [{ key: "phase", label: `Phase of ${g.label}`, min: -180, max: 180, step: 1, value: Math.round(Math.max(-180, Math.min(180, g.phase))), unit: "°" }];
 }
 
 export function applyWaveform(s: WaveformSpec, key: string, v: number): WaveformSpec {
