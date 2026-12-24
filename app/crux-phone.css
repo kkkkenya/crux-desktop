@@ -44,7 +44,7 @@
 	[data-testid="crux-notes"], [data-testid="session-context"] { position: fixed; z-index: 46; inset: 0 0 var(--crux-bar) 0; width: 100% !important; height: auto !important; background: var(--card); }
 
 	/* The viewer fills the screen; its tools wrap. */
-	.crux-pdfview, body:has([data-testid="crux-notes"]) .crux-pdfview { right: 0; }
+	body .crux-pdfview, body:has([data-testid="crux-notes"]) .crux-pdfview, body:has([data-testid="session-context"]) .crux-pdfview { --side: 0px; }
 	.crux-pdf-find { margin-left: 0; }
 	.crux-pdf-find input { width: 110px; }
 	.crux-pdf-dock { top: 58px; max-width: calc(100vw - 16px); }

@@ -20,7 +20,7 @@ import { CruxUpdates } from "@/components/crux-update-bar";
 import { Button } from "@/components/ui/button";
 
 export type CruxTier = "trial" | "basic" | "premium" | "vvip" | "owner";
-export interface CruxAccount { name: string; tier: CruxTier; offline: boolean; avatar: string | null }
+export interface CruxAccount { name: string; tier: CruxTier; offline: boolean; avatar: string | null; trialEnds: string | null }
 
 const TIERS: readonly CruxTier[] = ["trial", "basic", "premium", "vvip", "owner"];
 // Plans are named after the Southern Cross, brightest star for the highest plan (owner, 2026-11-12).
@@ -34,7 +34,7 @@ export function accountFrom(status: CruxStatus & { offline?: boolean }): CruxAcc
 	if (!tier) return null; // a plan this build doesn't know is not a way in
 	// Only Discord's own picture host: the rail shows it as an image.
 	const avatar = typeof status.avatar === "string" && status.avatar.startsWith("https://cdn.discordapp.com/") ? status.avatar : null;
-	return { name: status.name || "", tier, offline: status.offline === true, avatar };
+	return { name: status.name || "", tier, offline: status.offline === true, avatar, trialEnds: (tier === "trial" && status.trialEnds) || null };
 }
 
 const AccountContext = createContext<{ account: CruxAccount | null; signOut: () => Promise<void> }>({ account: null, signOut: async () => {} });
@@ -112,7 +112,7 @@ export function CruxAccountGate({ children }: { children: React.ReactNode }) {
 	}, [bridge]);
 
 	const account = useMemo<CruxAccount | null>(() => {
-		if (bridge === null) return { name: "", tier: "owner", offline: false, avatar: null }; // browser development: no gate
+		if (bridge === null) return { name: "", tier: "owner", offline: false, avatar: null, trialEnds: null }; // browser development: no gate
 		return status ? accountFrom(status) : null;
 	}, [bridge, status]);
 	const value = useMemo(() => ({ account, signOut }), [account, signOut]);

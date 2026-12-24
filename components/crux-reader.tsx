@@ -4,7 +4,8 @@
  * Crux's own file viewer (2026-11-16), the same as Crux web's (study/web/src/PdfViewer.jsx):
  * a unit's PDFs and marking schemes open inside Crux, each in a tab. Collapsed, the tabs
  * wait in a dock, and the file you were reading stays small and live at the top of the
- * notes panel (the mini reader), with page arrows and Continue reading.
+ * notes panel (the mini reader), with page arrows and Continue reading. Open, it sits beside the page: a handle
+ * takes it to small, half or full (lib/pdf-view, the same files Crux web runs).
  *
  * Each file is read once and kept in memory (docs below), shared by the full viewer and
  * the mini reader, so switching between them never loads it again. The open tabs and the
@@ -19,6 +20,10 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FileCheck2Icon, Fil
 import { cruxBridge } from "@/components/crux-study";
 import type { CruxBridge } from "@/components/crux-hub";
 import { INSERT_TEXT_EVENT } from "@/components/path-input";
+import { PdfPage, TextPage, type MakeTextLayer } from "@/lib/pdf-view/page";
+import { nextZoom, type Span } from "@/lib/pdf-view/size";
+import { usePanel } from "@/lib/pdf-view/use-panel";
+import { spanNear, useZoom, zoomName } from "@/lib/pdf-view/use-zoom";
 
 // ---------------------------------------------------------------- open tabs (kept on this computer)
 
@@ -83,6 +88,8 @@ export function openInCrux(file: { path: string; name?: string; page?: number | 
 }
 const activate = (path: string, keepSmall = false) => set({ active: path, jump: state.jump + 1, ...(keepSmall ? {} : { expanded: true }) });
 const collapse = () => set({ expanded: false });
+/** Puts the open file back in its tab. */
+export const putAwayReader = collapse;
 function closeTab(path: string): void {
 	dropDoc(path);
 	const tabs = state.tabs.filter((t) => t.path !== path);
@@ -96,7 +103,7 @@ const setPage = (path: string, page: number) => {
 
 type Pdf = typeof import("pdfjs-dist");
 type PdfDoc = Awaited<ReturnType<Pdf["getDocument"]>["promise"]>;
-type Loaded = { kind: "pdf"; doc: PdfDoc; ratio: number } | { kind: "html"; html: string; safe: boolean } | { kind: "image"; url: string };
+type Loaded = { kind: "pdf"; doc: PdfDoc; lib: Pdf; ratio: number } | { kind: "html"; html: string; safe: boolean } | { kind: "image"; url: string };
 
 let pdfjs: Promise<Pdf> | null = null;
 function pdfLib(): Promise<Pdf> {
@@ -131,7 +138,7 @@ async function fetchDoc(path: string): Promise<Loaded> {
 	const lib = await pdfLib();
 	const doc = await lib.getDocument({ data: new Uint8Array(await res.arrayBuffer()) }).promise;
 	const first = (await doc.getPage(1)).getViewport({ scale: 1 });
-	return { kind: "pdf", doc, ratio: first.height / first.width };
+	return { kind: "pdf", doc, lib, ratio: first.height / first.width };
 }
 export function loadDoc(bridge: CruxBridge | undefined, path: string): Promise<Loaded> {
 	let p = docs.get(path);
@@ -146,7 +153,7 @@ export function loadDoc(bridge: CruxBridge | undefined, path: string): Promise<L
 			const lib = await pdfLib();
 			const doc = await lib.getDocument({ data: bytes }).promise;
 			const first = (await doc.getPage(1)).getViewport({ scale: 1 });
-			return { kind: "pdf", doc, ratio: first.height / first.width };
+			return { kind: "pdf", doc, lib, ratio: first.height / first.width };
 		})().catch((err) => { docs.delete(path); throw err; });
 		docs.set(path, p);
 	}
@@ -168,120 +175,58 @@ async function pageText(doc: PdfDoc, n: number): Promise<string> {
 	return m.get(n)!;
 }
 
-// ---------------------------------------------------------------- one PDF page: picture plus selectable text
-
-// Each page's own shape (height / width), once read: pages of one file differ (a landscape cover, photos of a paper
-// joined into one PDF), and a box shaped like page 1 squashed them (Track H2). Until a page is read its box takes
-// page 1's shape; the browser's scroll anchoring keeps your place while boxes above you change size.
-const shapes = new WeakMap<PdfDoc, Map<number, number>>();
-function Page({ doc, n, width, ratio, onSeen, hit }: { doc: PdfDoc; n: number; width: number; ratio: number; onSeen: (n: number) => void; hit: string }) {
-	const box = useRef<HTMLDivElement>(null);
-	const [own, setOwn] = useState(() => shapes.get(doc)?.get(n) ?? ratio);
-	const canvas = useRef<HTMLCanvasElement>(null);
-	const text = useRef<HTMLDivElement>(null);
-	const [near, setNear] = useState(false);
-	const [failed, setFailed] = useState(false);
-	useEffect(() => {
-		const el = box.current;
-		if (!el) return;
-		// drawn near the screen, and let go again far from it, so a long book never holds every page in memory
-		const io = new IntersectionObserver(([e]) => { if (e) setNear(e.isIntersecting); }, { rootMargin: "1200px 0px" });
-		// The page you're on is the one across the middle of the viewer (a page taller than the window never shows half of itself).
-		const seen = new IntersectionObserver(([e]) => { if (e?.isIntersecting) onSeen(n); }, { root: el.closest(".crux-pdf-scroll"), rootMargin: "-50% 0px -50% 0px", threshold: 0 });
-		io.observe(el); seen.observe(el);
-		return () => { io.disconnect(); seen.disconnect(); };
-	}, [n, onSeen]);
-	useEffect(() => {
-		if (!near || !width) return;
-		let gone = false;
-		let task: { cancel: () => void; promise: Promise<unknown> } | null = null;
-		let layer: { cancel: () => void; render: () => Promise<unknown> } | null = null;
-		void Promise.all([doc.getPage(n), pdfLib()]).then(([p, lib]) => {
-			const c = canvas.current, t = text.current;
-			if (gone || !c || !t) return;
-			const one = p.getViewport({ scale: 1 });
-			if (!shapes.has(doc)) shapes.set(doc, new Map());
-			shapes.get(doc)!.set(n, one.height / one.width);
-			setOwn(one.height / one.width);
-			const scale = width / one.width;
-			const dpr = Math.min(window.devicePixelRatio || 1, 2);
-			const vp = p.getViewport({ scale: scale * dpr });
-			c.width = vp.width; c.height = vp.height;
-			task = p.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp });
-			task.promise.catch((e: { name?: string }) => { if (!gone && e?.name !== "RenderingCancelledException") setFailed(true); });
-			t.replaceChildren();
-			t.style.setProperty("--scale-factor", String(scale));
-			t.style.setProperty("--total-scale-factor", String(scale));
-			layer = new lib.TextLayer({ textContentSource: p.streamTextContent(), container: t, viewport: p.getViewport({ scale }) });
-			layer.render().then(() => t.dispatchEvent(new Event("drawn"))).catch(() => {});
-		}).catch(() => { if (!gone) setFailed(true); });
-		return () => {
-			gone = true; task?.cancel(); layer?.cancel();
-			const c = canvas.current;
-			if (c) { c.width = 0; c.height = 0; }
-			text.current?.replaceChildren();
-		};
-	}, [near, width, doc, n]);
-	useEffect(() => {
-		const t = text.current;
-		if (!t) return;
-		const light = () => t.querySelectorAll("span").forEach((x) => x.classList.toggle("crux-pdf-hit", Boolean(hit) && (x.textContent ?? "").toLowerCase().includes(hit)));
-		light();
-		t.addEventListener("drawn", light);
-		return () => t.removeEventListener("drawn", light);
-	}, [hit]);
-	return (
-		<div ref={box} className="crux-pdf-page" data-page={n} style={{ width, height: width * own }}>
-			<canvas ref={canvas} aria-label={`Page ${n}`} />
-			<div ref={text} className="textLayer" />
-			{failed && <p role="alert" className="crux-pdf-note">This page could not be drawn.</p>}
-		</div>
-	);
-}
-
 // ---------------------------------------------------------------- the full viewer
 
-function PdfReader({ doc, ratio, tab, lookFor }: { doc: PdfDoc; ratio: number; tab: ReaderTab; lookFor?: string }) {
-	const [at, setAt] = useState(tab.page || 1);
-	const [zoom, setZoom] = useState(1);
-	const [fit, setFit] = useState(0);
+function PdfReader({ doc, lib, ratio, tab, lookFor }: { doc: PdfDoc; lib: Pdf; ratio: number; tab: ReaderTab; lookFor?: string }) {
+	const first = Math.min(Math.max(tab.page || 1, 1), doc.numPages);
+	const [at, setAt] = useState(first);
+	const [asText, setAsText] = useState(false);
+	const [span, setSpan] = useState<Span | null>(null);
 	const [goTo, setGoTo] = useState("");
 	const [find, setFind] = useState("");
+	const [finding, setFinding] = useState(false); // on a narrow panel the find box takes the row
 	const [found, setFound] = useState<{ q: string; page?: number; none?: boolean; looking?: number } | null>(null);
-	const scroller = useRef<HTMLDivElement>(null);
 	const findBox = useRef<HTMLInputElement>(null);
-	const jumped = useRef(false);
+	const { scroller, zoom, zoomTo, drawn, textWidth, keep, go, scrolled, narrow, roomy } = useZoom({ p: "crux-", doc, ratio, span, asText, start: first });
+	const goRef = useRef(go);
+	goRef.current = go;
+	const layer = useCallback<MakeTextLayer>((o) => new lib.TextLayer(o as ConstructorParameters<Pdf["TextLayer"]>[0]), [lib]);
 	useEffect(() => {
-		const size = () => setFit(Math.min(scroller.current?.clientWidth || 800, 900) - 16);
-		size();
-		window.addEventListener("resize", size);
-		return () => window.removeEventListener("resize", size);
-	}, []);
-	const go = useCallback((n: number) => scroller.current?.querySelector(`[data-page="${n}"]`)?.scrollIntoView({ block: "start" }), []);
-	useEffect(() => {
-		if (fit && !jumped.current) { jumped.current = true; requestAnimationFrame(() => go(Math.min(tab.page || 1, doc.numPages))); }
-	}, [fit, doc, tab.page, go]);
+		let gone = false;
+		void spanNear(doc, first).then((words) => { if (!gone) setSpan(words); });
+		return () => { gone = true; };
+	}, [doc, first]);
 	useEffect(() => { setPage(tab.path, at); }, [at, tab.path]);
 	// Opened for a passage (the context sidebar): the first page whose text has it, marked like a search.
 	useEffect(() => {
 		const q = (lookFor ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-		if (!fit || !q) return;
+		if (!span || !q) return;
 		let gone = false;
 		void (async () => {
 			// from the cited page on (a cited page that has the words wins), wrapping round to the start
-			const start = Math.min(Math.max(tab.page || 1, 1), doc.numPages);
 			for (let i = 0; i < doc.numPages && !gone; i++) {
-				const n = ((start - 1 + i) % doc.numPages) + 1;
-				try { if ((await pageText(doc, n)).includes(q)) { if (!gone) { setFound({ q, page: n }); requestAnimationFrame(() => go(n)); } return; } } catch { /* skipped */ }
+				const n = ((first - 1 + i) % doc.numPages) + 1;
+				try { if ((await pageText(doc, n)).includes(q)) { if (!gone) { setFound({ q, page: n }); goRef.current(n); } return; } } catch { /* skipped */ }
 			}
 		})();
 		return () => { gone = true; };
-	}, [fit, lookFor, doc, go, tab.page]);
+	}, [span, lookFor, doc, first]);
+	// Ctrl+F searches the side you're in: the file, or the session beside it (which has its own find)
 	useEffect(() => {
-		const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); findBox.current?.focus(); findBox.current?.select(); } };
-		document.addEventListener("keydown", key, true);
-		return () => document.removeEventListener("keydown", key, true);
-	}, []);
+		const viewer = scroller.current?.closest(".crux-pdfview");
+		let inFile = true;
+		const where = (e: Event) => { inFile = Boolean(viewer?.contains(e.target as Node)); };
+		const key = (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "f") return;
+			if (!inFile && !document.body.classList.contains("pdf-open")) return;
+			e.preventDefault(); e.stopImmediatePropagation(); setFinding(true);
+			requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select(); });
+		};
+		window.addEventListener("keydown", key, true);
+		document.addEventListener("pointerdown", where, true);
+		document.addEventListener("focusin", where);
+		return () => { window.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", where, true); document.removeEventListener("focusin", where); };
+	}, [scroller]);
 	const search = async (e: React.FormEvent) => {
 		e.preventDefault();
 		const q = find.trim().toLowerCase().replace(/\s+/g, " ");
@@ -294,27 +239,41 @@ function PdfReader({ doc, ratio, tab, lookFor }: { doc: PdfDoc; ratio: number; t
 		}
 		setFound({ q, none: true });
 	};
-	const width = Math.round(fit * zoom);
+	const hit = found?.page ? found.q : "";
+	const finder = (
+		<form className="crux-pdf-find" role="search" onSubmit={(e) => void search(e)}>
+			<SearchIcon aria-hidden />
+			<input ref={findBox} value={find} autoFocus={narrow} onChange={(e) => { setFind(e.target.value); setFound(null); }} placeholder="Find in file" aria-label="Find in this file"
+				onKeyDown={(e) => { if (narrow && e.key === "Escape") { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); setFinding(false); } }} />
+			{found && <span role="status">{found.looking ? `p. ${found.looking}…` : found.none ? "Not found" : `p. ${found.page} · Enter for next`}</span>}
+		</form>
+	);
 	return (
 		<>
-			<div className="crux-pdf-tools">
-				<button type="button" className="crux-iconbtn" aria-label="Previous page" disabled={at <= 1} onClick={() => go(at - 1)}><ChevronLeftIcon /></button>
-				<form className="crux-pdf-goto" onSubmit={(e) => { e.preventDefault(); const n = Math.round(Number(goTo)); if (n >= 1 && n <= doc.numPages) go(n); setGoTo(""); }}>
-					<input inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ""))} placeholder={String(at)} aria-label={`Go to page (1 to ${doc.numPages})`} title="Type a page and press Enter" />
-					<span>/ {doc.numPages}</span>
-				</form>
-				<button type="button" className="crux-iconbtn" aria-label="Next page" disabled={at >= doc.numPages} onClick={() => go(at + 1)}><ChevronRightIcon /></button>
-				<button type="button" className="crux-iconbtn" aria-label="Smaller" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}><MinusIcon /></button>
-				<button type="button" className="crux-iconbtn" aria-label="Larger" onClick={() => setZoom((z) => Math.min(3, z + 0.25))}><PlusIcon /></button>
-				<form className="crux-pdf-find" role="search" onSubmit={(e) => void search(e)}>
-					<SearchIcon aria-hidden />
-					<input ref={findBox} value={find} onChange={(e) => { setFind(e.target.value); setFound(null); }} placeholder="Find in file" aria-label="Find in this file" />
-					{found && <span role="status">{found.looking ? `p. ${found.looking}…` : found.none ? "Not found" : `p. ${found.page} · Enter for next`}</span>}
-				</form>
-			</div>
-			<div className="crux-pdf-scroll" ref={scroller} data-crux-reader-text>
-				{Array.from({ length: doc.numPages }, (_, i) => (
-					<Page key={i + 1} doc={doc} n={i + 1} width={width} ratio={ratio} onSeen={setAt} hit={found?.page ? found.q : ""} />
+			{narrow && finding ? (
+				<div className="crux-pdf-tools">{finder}<button type="button" className="crux-iconbtn" aria-label="Close search" onClick={() => { setFinding(false); setFound(null); }}><XIcon /></button></div>
+			) : (
+				<div className="crux-pdf-tools">
+					{!narrow && <button type="button" className="crux-iconbtn" aria-label="Previous page" disabled={at <= 1} onClick={() => go(at - 1)}><ChevronLeftIcon /></button>}
+					<form className="crux-pdf-goto" onSubmit={(e) => { e.preventDefault(); const n = Math.round(Number(goTo)); if (n >= 1 && n <= doc.numPages) go(n); setGoTo(""); }}>
+						<input inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ""))} placeholder={String(at)} aria-label={`Go to page (1 to ${doc.numPages})`} title="Type a page and press Enter" />
+						<span>/ {doc.numPages}</span>
+					</form>
+					{!narrow && <button type="button" className="crux-iconbtn" aria-label="Next page" disabled={at >= doc.numPages} onClick={() => go(at + 1)}><ChevronRightIcon /></button>}
+					<span className="crux-pdf-zoom" role="group" aria-label="Zoom">
+						<button type="button" className="crux-iconbtn" aria-label="Smaller" disabled={asText || zoom === "page"} onClick={() => zoomTo(nextZoom(zoom, -1))}><MinusIcon /></button>
+						<button type="button" className="crux-pdf-zoomname" aria-label={`${zoomName(zoom)}: back to text width`} title="Back to text width" disabled={asText} onClick={() => zoomTo("text")}>{zoomName(zoom)}</button>
+						<button type="button" className="crux-iconbtn" aria-label="Larger" disabled={asText || (typeof zoom === "number" && zoom >= 2)} onClick={() => zoomTo(nextZoom(zoom, 1))}><PlusIcon /></button>
+					</span>
+					<button type="button" className="crux-pdf-astext" aria-pressed={asText} aria-label={roomy ? undefined : "Read as text"} title="Read as text" onClick={() => setAsText((x) => !x)}><b aria-hidden>Aa</b>{roomy && <span>Read as text</span>}</button>
+					{narrow ? <button type="button" className="crux-iconbtn" aria-label="Find in this file" onClick={() => setFinding(true)}><SearchIcon /></button> : finder}
+				</div>
+			)}
+			<div className={`crux-pdf-scroll${asText ? " is-text" : ""}`} ref={scroller} onScroll={scrolled} data-crux-reader-text tabIndex={0} role="region" aria-label="Pages">
+				{asText && <p className="crux-pdf-textnote">Formulas and side-by-side columns can come out jumbled here. Check them on the page.</p>}
+				{Array.from({ length: doc.numPages }, (_, i) => i + 1).map((n) => (asText
+					? <TextPage key={`t${n}`} p="crux-" doc={doc} n={n} width={textWidth} onSeen={setAt} onShape={keep} hit={hit} button="crux-pdf-see" onPage={(to) => { go(to, true); setAsText(false); }} />
+					: <PdfPage key={n} p="crux-" doc={doc} n={n} width={drawn} ratio={ratio} onSeen={setAt} onShape={keep} hit={hit} layer={layer} />
 				))}
 			</div>
 		</>
@@ -360,7 +319,7 @@ export function SourceView({ path, name, page, lookFor }: { path: string; name: 
 	if (doc.kind === "image") return <ImageReader url={doc.url} tab={{ name }} />;
 	if (doc.kind === "html") return <div className="crux-pdf-scroll"><p className="crux-pdf-note">Open this page in the viewer.</p></div>;
 	const tab: ReaderTab = { path, name, kind: "pdf", page: page && page > 0 ? Math.min(page, doc.doc.numPages) : 1 };
-	return <PdfReader key={`${path}:${tab.page}:${lookFor ?? ""}`} doc={doc.doc} ratio={doc.ratio} tab={tab} lookFor={lookFor} />;
+	return <PdfReader key={`${path}:${tab.page}:${lookFor ?? ""}`} lib={doc.lib} doc={doc.doc} ratio={doc.ratio} tab={tab} lookFor={lookFor} />;
 }
 
 function Reader({ bridge, tab }: { bridge: CruxBridge; tab: ReaderTab }) {
@@ -385,12 +344,12 @@ function Reader({ bridge, tab }: { bridge: CruxBridge; tab: ReaderTab }) {
 		}
 		return <HtmlReader html={doc.html} tab={tab} />;
 	}
-	return <PdfReader doc={doc.doc} ratio={doc.ratio} tab={tab} />;
+	return <PdfReader lib={doc.lib} doc={doc.doc} ratio={doc.ratio} tab={tab} />;
 }
 
 // ---------------------------------------------------------------- the mini reader in the notes panel
 
-function Mini({ bridge, tabs, tab }: { bridge: CruxBridge; tabs: ReaderTab[]; tab: ReaderTab }) {
+function Mini({ bridge, tabs, tab, onOpen }: { bridge: CruxBridge; tabs: ReaderTab[]; tab: ReaderTab; onOpen: () => void }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const box = useRef<HTMLButtonElement>(null);
 	const [info, setInfo] = useState<{ pages: number } | null>(null);
@@ -430,7 +389,7 @@ function Mini({ bridge, tabs, tab }: { bridge: CruxBridge; tabs: ReaderTab[]; ta
 				<span className="crux-mini-name" title={shortName(tab.name)}>{shortName(tab.name)}</span>
 				<button type="button" className="crux-iconbtn" aria-label={`Close ${shortName(tab.name)}`} onClick={() => closeTab(tab.path)}><XIcon /></button>
 			</div>
-			<button type="button" ref={box} className={`crux-mini-page ${turn}`} key={`${tab.path}:${page}`} onClick={() => activate(tab.path)} aria-label={tab.kind === "pdf" ? `Continue reading at page ${page}` : "Continue reading"}>
+			<button type="button" ref={box} className={`crux-mini-page ${turn}`} key={`${tab.path}:${page}`} onClick={() => { onOpen(); activate(tab.path); }} aria-label={tab.kind === "pdf" ? `Continue reading at page ${page}` : "Continue reading"}>
 				{tab.kind === "pdf" ? <canvas ref={canvas} /> : image ? <img src={image} alt="" className="crux-mini-html" /> : html ? <iframe title="" tabIndex={-1} aria-hidden sandbox="" srcDoc={html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")} className="crux-mini-html" /> : null}
 				{problem && <span className="crux-mini-problem">{problem}</span>}
 				<span className="crux-mini-go"><FileTextIcon aria-hidden /> Continue reading</span>
@@ -495,14 +454,14 @@ function AddToNotes({ bridge, tab }: { bridge: CruxBridge; tab: ReaderTab | unde
 		if (reply?.ok) window.dispatchEvent(new CustomEvent("crux:note-added", { detail: reply.value }));
 	};
 	// "Ask the tutor" (DeepTutor's Little Tutor, fixplan-e E4): the passage goes into the message box with where it came
-	// from, the viewer folds away, and the student types the question. Nothing is sent until they send it.
+	// from, and the student types the question beside the file (at full screen the file folds away first). Nothing is sent until they send it.
 	const ask = () => {
 		if (!at || !tab) return;
 		const editor = document.querySelector<HTMLElement>("[data-file-path-default]");
 		setAt(null);
 		window.getSelection()?.removeAllRanges();
-		if (!editor) { setSaid("Open a session first, then ask about it."); return; }
-		collapse();
+		if (!editor) { setSaid(document.querySelector("[data-testid='question-dock'], [data-question-dock]") ? "Answer the question first, then ask about this." : "Open a session first, then ask about it."); return; }
+		if (document.body.classList.contains("pdf-open")) collapse();
 		editor.dispatchEvent(new CustomEvent(INSERT_TEXT_EVENT, { detail: askText(at.text, tab) }));
 	};
 	return (
@@ -524,6 +483,15 @@ function AddToNotes({ bridge, tab }: { bridge: CruxBridge; tab: ReaderTab | unde
 
 // ---------------------------------------------------------------- the viewer, mounted once in the session window
 
+const RAIL = 72; // px the Crux rail takes on the left
+/** Where a put-away file lives: the small reader in the notes panel, or its tab in the dock. */
+function homeBox() {
+	const notes = document.getElementById("crux-reading")?.closest("aside")?.getBoundingClientRect();
+	if (notes?.width) return { left: notes.left + 8, top: notes.top + 64, width: notes.width - 16, height: 200 };
+	const dock = document.querySelector(".crux-pdf-dock .crux-pdf-tab")?.getBoundingClientRect();
+	return dock?.width ? dock : null;
+}
+
 export function CruxReader() {
 	const s = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 	const [bridge, setBridge] = useState<CruxBridge | undefined>(undefined);
@@ -544,20 +512,26 @@ export function CruxReader() {
 		window.addEventListener("crux:notes-panel", find);
 		return () => window.removeEventListener("crux:notes-panel", find);
 	}, []);
+	const view = useRef<HTMLDivElement>(null);
+	const shown = Boolean(bridge?.bytes && s.expanded && s.tabs.length);
+	const { layout, stop, modal, leaving, minimise, moveTo, fromHome, handle } = usePanel({ view, expanded: shown, jump: s.jump, rail: RAIL, home: homeBox, onCollapse: collapse });
+	const put = useRef(minimise);
+	put.current = minimise;
+	// at full, Esc puts the file away from anywhere; beside the page, only from inside it
 	useEffect(() => {
-		if (!s.expanded) return;
-		const esc = (e: KeyboardEvent) => { if (e.key === "Escape") collapse(); };
+		if (!shown) return;
+		const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && (modal || view.current?.contains(document.activeElement))) put.current(); };
 		document.addEventListener("keydown", esc);
 		return () => document.removeEventListener("keydown", esc);
-	}, [s.expanded]);
+	}, [shown, modal]);
 	if (!bridge?.bytes) return null;
 	const tab = s.tabs.find((t) => t.path === s.active) ?? s.tabs[0];
 	if (!tab) return null;
-	const strip = (
-		<div className="crux-pdf-tabs" role="tablist" aria-label="Open files">
+	const strip = (open: boolean) => (
+		<div className="crux-pdf-tabs" role="group" aria-label="Open files">
 			{s.tabs.map((t) => (
-				<span key={t.path} className="crux-pdf-tab" role="presentation">
-					<button type="button" role="tab" aria-selected={s.expanded && t.path === tab.path} onClick={() => activate(t.path)} title={shortName(t.name)}>
+				<span key={t.path} className="crux-pdf-tab">
+					<button type="button" aria-pressed={open ? t.path === tab.path : undefined} onClick={() => { if (!open) fromHome(); activate(t.path); }} title={shortName(t.name)}>
 						{t.kind === "html" ? <FileCheck2Icon aria-hidden /> : <FileTextIcon aria-hidden />}
 						<span className="crux-pdf-tab-name">{shortName(t.name)}</span>
 						{t.kind === "pdf" && <span className="crux-pdf-tab-page">p. {t.page || 1}</span>}
@@ -567,20 +541,30 @@ export function CruxReader() {
 			))}
 		</div>
 	);
+	const asStrip = layout === "sheet" && stop === "small";
 	return (
 		<>
-			{s.expanded ? (
-				<div className="crux-pdfview lh-no-drag" role="dialog" aria-modal="true" aria-label={shortName(tab.name)} data-testid="crux-reader">
-					<header className="crux-pdf-bar crux-glass">
-						<button type="button" className="crux-iconbtn" aria-label="Collapse the viewer" title="Collapse (Esc)" onClick={collapse}><ChevronDownIcon /></button>
-						{strip}
-					</header>
-					<Reader key={`${tab.path}:${s.jump}`} bridge={bridge} tab={tab} />
+			{(!s.expanded || leaving) && <nav key="dock" className="crux-pdf-dock crux-glass lh-no-drag" aria-label="Open files" data-testid="crux-reader-dock">{strip(false)}</nav>}
+			{s.expanded && (
+				<div key="view" ref={view} className={`crux-pdfview lh-no-drag is-${layout} at-${stop}`} role={modal ? "dialog" : "complementary"} aria-modal={modal || undefined} aria-label={shortName(tab.name)} data-testid="crux-reader" inert={leaving}>
+					{handle && <div className="crux-pdf-handle" {...handle} />}
+					{asStrip ? (
+						<header key="strip" className="crux-pdf-bar crux-pdf-strip">
+							<button type="button" className="crux-pdf-reopen" title="Open" onClick={() => moveTo("half")}><FileTextIcon aria-hidden /><span className="crux-pdf-tab-name">{shortName(tab.name)}</span></button>
+							<button type="button" className="crux-iconbtn" aria-label={`Close ${shortName(tab.name)}`} onClick={() => closeTab(tab.path)}><XIcon /></button>
+						</header>
+					) : (
+						<header key="bar" className="crux-pdf-bar crux-glass">
+							<button type="button" className="crux-iconbtn" aria-label="Collapse the viewer" title="Collapse (Esc)" onClick={minimise}><ChevronDownIcon /></button>
+							{strip(true)}
+						</header>
+					)}
+					<div key="reader" className="crux-pdf-reader" inert={asStrip}>
+						<Reader key={`${tab.path}:${s.jump}`} bridge={bridge} tab={tab} />
+					</div>
 				</div>
-			) : (
-				<nav className="crux-pdf-dock crux-glass lh-no-drag" aria-label="Open files" data-testid="crux-reader-dock">{strip}</nav>
 			)}
-			{!s.expanded && slot && createPortal(<Mini bridge={bridge} tabs={s.tabs} tab={tab} />, slot)}
+			{!s.expanded && slot && createPortal(<Mini bridge={bridge} tabs={s.tabs} tab={tab} onOpen={fromHome} />, slot)}
 			<AddToNotes bridge={bridge} tab={tab} />
 		</>
 	);

@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { CopyIcon, SettingsIcon, UserIcon, UsersIcon, XIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MessageResponse } from "@/components/ai-elements/message";
+import { RoomQuestion } from "@/components/crux-extras";
+import { CruxPage } from "@/components/crux-page";
 import { cn } from "@/lib/utils";
 import { LIMITS, PRESETS, PUBLIC_ROOMS, type PublicRoomId, type RoomPlan, type RoomView } from "@/lib/crux-room-clock";
 import {
@@ -69,9 +71,8 @@ function PlanFields({ plan, setPlan }: { plan: RoomPlan; setPlan: (p: RoomPlan) 
 	);
 }
 
-/** The Rooms dialog from the rail: join with a code, host a room, or a public room. */
-export function RoomsDialog({ unit, onClose }: { unit?: string | null; onClose: () => void }) {
-	const dialogRef = useRef<HTMLDialogElement>(null);
+/** The Rooms page: join with a code, host a room, or a public room. */
+export function RoomsPage() {
 	const [code, setCode] = useState("");
 	const [hosting, setHosting] = useState(false);
 	const [name, setName] = useState("");
@@ -80,9 +81,8 @@ export function RoomsDialog({ unit, onClose }: { unit?: string | null; onClose: 
 	const [error, setError] = useState<string | null>(null);
 	const [list, setList] = useState<RoomsList | null>(null);
 	const s = useRooms();
-	useEffect(() => { const d = dialogRef.current; if (d && !d.open) d.showModal(); }, []);
 	useEffect(() => { roomsList().then(setList, () => setList(null)); }, []);
-	const done = () => { setRoomPanel(true); dialogRef.current?.close(); };
+	const done = () => setRoomPanel(true);
 	const run = (f: () => Promise<void>) => async (e?: React.FormEvent) => {
 		e?.preventDefault();
 		setBusy(true); setError(null); clearRoomNotice();
@@ -90,21 +90,21 @@ export function RoomsDialog({ unit, onClose }: { unit?: string | null; onClose: 
 	};
 	const count = (id: PublicRoomId) => list?.public.find((p) => p.id === id)?.count;
 	return (
-		<dialog ref={dialogRef} onClose={onClose}
-			onMouseDown={(e) => { const b = dialogRef.current?.getBoundingClientRect(); if (b && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) dialogRef.current?.close(); }}
-			aria-labelledby="rooms-title" data-testid="rooms-dialog"
-			className="lh-no-drag m-auto max-h-[86vh] w-[min(560px,92vw)] overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/60">
-			<div className="flex max-h-[86vh] flex-col">
-				<header className="flex items-start gap-3 border-b border-border/60 px-6 pb-4 pt-5">
-					<div className="min-w-0 flex-1">
-						<h2 id="rooms-title" className="font-title text-2xl tracking-tight">Study rooms</h2>
-						<p className="mt-1 text-xs text-muted-foreground">Study with others on one clock. The same rooms as Crux on the web.</p>
-					</div>
-					<Button type="button" size="icon-sm" variant="ghost" className="cursor-pointer" aria-label="Close" onClick={() => dialogRef.current?.close()}><XIcon className="size-4" /></Button>
-				</header>
-				<div className="crux-rooms min-h-0 flex-1 overflow-y-auto px-6 py-5">
+		<CruxPage title="Study rooms" lead="Study with others on one clock. The same rooms as Crux on the web." testid="rooms-page">
+				<div className="crux-rooms crux-rooms-page">
 					{s.notice && <p className="crux-room-notice" role="status">{s.notice}</p>}
 					{(s.code || s.pub) && <p className="crux-room-notice" role="status">You are in {s.code ? `room ${s.code}` : PUBLIC_ROOMS[s.pub!].name}. Joining another room leaves it.</p>}
+					<section className="crux-room-card" aria-label="Public rooms">
+						<h3 className="crux-room-h">Always open</h3>
+						<p className="crux-room-sub">No host needed. Each block shows one past-paper question for your unit, and you check it in the break.</p>
+						{(Object.entries(PUBLIC_ROOMS) as [PublicRoomId, (typeof PUBLIC_ROOMS)[PublicRoomId]][]).map(([id, r]) => (
+							<div key={id} className="crux-room-row">
+								<span className="crux-room-main"><b>{r.name}</b><span className="crux-room-sub">{r.focus} min focus, {r.block - r.focus} min break, on the clock{count(id) != null ? ` · ${count(id)} here` : ""}</span></span>
+								<Button type="button" variant="outline" className="cursor-pointer" onClick={() => void run(() => joinPublic(id))()}>Join</Button>
+							</div>
+						))}
+						<p className="crux-room-sub">These rooms show how many people are in them, never who.</p>
+					</section>
 					<form className="crux-room-card" onSubmit={run(() => joinRoomCode(code))} aria-label="Join with a code">
 						<label className="crux-room-field">Join with a code
 							<span className="crux-room-join">
@@ -121,9 +121,9 @@ export function RoomsDialog({ unit, onClose }: { unit?: string | null; onClose: 
 								<Button type="button" variant="outline" className="cursor-pointer" onClick={() => setHosting(true)} data-testid="room-host">Host</Button>
 							</div>
 						) : (
-							<form className="crux-room-form" onSubmit={run(() => hostRoom({ name, unit: unit ?? null, plan }))}>
+							<form className="crux-room-form" onSubmit={run(() => hostRoom({ name, unit: null, plan }))}>
 								<label className="crux-room-field">Name <span className="crux-room-sub">(optional)</span>
-									<input className="crux-room-input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={unit ?? "Revision"} />
+									<input className="crux-room-input" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Revision" />
 								</label>
 								<PlanFields plan={plan} setPlan={setPlan} />
 								<div className="flex gap-2"><Button type="submit" className="cursor-pointer" disabled={busy}>Start the room</Button><Button type="button" variant="ghost" className="cursor-pointer" onClick={() => setHosting(false)}>Cancel</Button></div>
@@ -131,19 +131,8 @@ export function RoomsDialog({ unit, onClose }: { unit?: string | null; onClose: 
 						)}
 					</section>
 					{error && <p className="crux-room-error" role="alert">{error}</p>}
-					<section className="crux-room-card" aria-label="Public rooms">
-						<h3 className="crux-room-h">Public rooms</h3>
-						{(Object.entries(PUBLIC_ROOMS) as [PublicRoomId, (typeof PUBLIC_ROOMS)[PublicRoomId]][]).map(([id, r]) => (
-							<div key={id} className="crux-room-row">
-								<span className="crux-room-main"><b>{r.name}</b><span className="crux-room-sub">{r.focus} min focus, {r.block - r.focus} min break, on the clock{count(id) != null ? ` · ${count(id)} here` : ""}</span></span>
-								<Button type="button" variant="outline" className="cursor-pointer" onClick={() => void run(() => joinPublic(id))()}>Join</Button>
-							</div>
-						))}
-						<p className="crux-room-sub">Public rooms show how many are in them, never who.</p>
-					</section>
 				</div>
-			</div>
-		</dialog>
+		</CruxPage>
 	);
 }
 
@@ -341,6 +330,7 @@ export function RoomPanel() {
 						<Button variant="ghost" size="sm" className="cursor-pointer" onClick={() => void leaveRoom()}>Leave</Button>
 					</div>
 					{error && <p className="crux-room-error" role="alert">{error}</p>}
+					{s.pub && <RoomQuestion room={s.pub} onBreak={v.mode !== "focus"} />}
 					{me && presenting && <BoardEditor board={room?.board} run={run} onDone={() => setPresenting(false)} />}
 					{!presenting && room?.board && <Board board={room.board} me={me} run={run} />}
 					{me && !presenting && room && (
