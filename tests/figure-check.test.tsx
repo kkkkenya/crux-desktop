@@ -59,6 +59,8 @@ describe("the check box", () => {
 		const html = renderToStaticMarkup(<FigureCheck spec={'{"kind":"incline","angle":30,"mass":5,"mu_s":0.4,"mu_k":0.3}'} onReveal={() => {}} />);
 		assert.match(html, /aria-label="N in N"/);
 		assert.match(html, /Show the values/);
+		assert.match(html, /How do I start\?/);
+		assert.ok(!html.includes("Tilt your axes"), "a hint waits to be asked for");
 		assert.ok(!html.includes("42.5"));
 	});
 });

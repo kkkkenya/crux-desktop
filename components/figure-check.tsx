@@ -7,12 +7,15 @@
  */
 import { useMemo, useState } from "react";
 import { CUT_CSS } from "../lib/mechanics/cut-css.ts";
+import { hintsFor } from "../lib/mechanics/figure-hints.ts";
 import { checkValue, unknownsOf } from "../lib/mechanics/question-figure.ts";
 
 export function FigureCheck({ spec, onReveal }: { spec: string; onReveal: () => void }) {
 	const unknowns = useMemo(() => unknownsOf(spec), [spec]);
 	const [typed, setTyped] = useState<Record<string, string>>({});
 	const [said, setSaid] = useState<Record<string, { ok: boolean; note: string }>>({});
+	const hints = useMemo(() => { try { return hintsFor(JSON.parse(spec) as Record<string, unknown>); } catch { return []; } }, [spec]);
+	const [shown, setShown] = useState(0);
 	const check = () => setSaid(Object.fromEntries(unknowns.filter((u) => typed[u.name]?.trim()).map((u) => [u.name, checkValue(u, typed[u.name]!)])));
 	const right = unknowns.filter((u) => said[u.name]?.ok).length;
 	const any = unknowns.some((u) => typed[u.name]?.trim());
@@ -48,10 +51,20 @@ export function FigureCheck({ spec, onReveal }: { spec: string; onReveal: () => 
 			<p className="tc-sub" role="status">
 				{right > 0 && right === unknowns.length ? "Every value is right." : ""}
 			</p>
+			{shown > 0 && (
+				<ol className="tc-hints" aria-live="polite">
+					{hints.slice(0, shown).map((h) => <li key={h}>{h}</li>)}
+				</ol>
+			)}
 			<div className="tc-row">
 				{unknowns.length > 0 && (
 					<button type="button" className="tc-b go" onClick={check} disabled={!any}>
 						Check
+					</button>
+				)}
+				{shown < hints.length && (
+					<button type="button" className="tc-l" onClick={() => setShown(shown + 1)}>
+						{shown ? "Next hint" : "How do I start?"}
 					</button>
 				)}
 				<button type="button" className="tc-l" onClick={onReveal}>

@@ -49,6 +49,8 @@ export const CUT_CSS = `.tc{max-width:36rem;margin:0 auto;color:var(--foreground
 .tc-seg button[aria-pressed=true]{background:color-mix(in srgb,var(--a2) 26%,transparent);font-weight:650}
 .tc input{width:6.5rem;min-height:38px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:inherit;font:inherit;font-size:16px;padding:4px 10px;font-variant-numeric:tabular-nums}
 .tc input:focus-visible,.tc button:focus-visible{outline:2px solid var(--a2);outline-offset:2px}
+.tc .tc-hints{display:grid;gap:8px;margin:12px 0 0;padding:10px 12px 10px 30px;list-style:decimal;border-left:2px solid var(--a2);font-size:15px;line-height:1.5}
+.tc .tc-hints li{margin:0;padding-left:2px}
 .tc .tc-vals{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:10px 18px;margin:10px 0 0;padding:0;list-style:none}
 .tc .tc-vals li{display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;align-items:center;margin:0}
 .tc .tc-vals label{font-size:15px;font-weight:600}
