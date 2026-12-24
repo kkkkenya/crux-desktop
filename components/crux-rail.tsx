@@ -1,34 +1,35 @@
 "use client";
 
 /**
- * The Crux rail (Crux desktop): the slim strip of icons down the left edge, as
- * on Crux for the web. It replaces the wide sidebar as the app's navigation;
- * the session list is now a panel that one of these icons opens and closes.
+ * The Crux rail (Crux desktop): the places in the app, each an icon with its
+ * name, down the left edge as on Crux for the web. Anything used less often is
+ * under More, and the search palette reaches everything.
  *
  * Also here: the search palette (every function of the app with its shortcut,
  * so nobody starts from an empty box) and "Surprise me".
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
-	DumbbellIcon, GraduationCapIcon, KeyboardIcon, LibraryIcon, LogOutIcon, NetworkIcon, PanelLeftIcon, PlusIcon, SearchIcon, SettingsIcon, SparklesIcon,
-	type LucideIcon, FileCheck2Icon, UsersIcon, SmartphoneIcon, InboxIcon,
+	FileCheck2Icon, GraduationCapIcon, HouseIcon, LibraryIcon, LogOutIcon, MenuIcon, NetworkIcon, SearchIcon, SettingsIcon, SmartphoneIcon, UsersIcon,
+	type LucideIcon,
 } from "lucide-react";
 import { TIER_NAME, useCruxAccount } from "@/components/crux-account";
-import { HubDialog } from "@/components/crux-hub";
-import { SchemesDialog } from "@/components/crux-schemes";
-import { RoomsDialog } from "@/components/crux-rooms";
+import { NAV, activeNav, onRunCrux, type NavId } from "@/components/crux-nav";
 import { PhoneDialog } from "@/components/crux-phone";
-import { DeskDialog, useDeskAccess } from "@/components/crux-desk";
+import { DeskDialog } from "@/components/crux-desk";
 import { openCruxSetup } from "@/components/crux-study";
 import { LhMark, PLAN_STAR, PlanStars } from "@/components/lh-mark";
+import { paperPrompt, tryQuestion, type PaperQuestion } from "@/lib/crux-web";
 import { cn } from "@/lib/utils";
 import { kbdEventForAction, type KeyAction } from "@/src/core";
 
 /** Text handed to the next new-session screen (it types it into the box; the student sends it). */
 const DRAFT_KEY = "crux:draft";
-export function stashDraft(text: string) { try { sessionStorage.setItem(DRAFT_KEY, text); } catch { /* storage blocked: the box just starts empty */ } }
+export function stashDraft(text: string) { try { sessionStorage.setItem(DRAFT_KEY, text); } catch { /* storage blocked: the box just starts empty */ } window.dispatchEvent(new Event(DRAFT_KEY)); }
+/** Told when text is handed over, for a Home that is already open. */
+export function onDraft(read: () => void) { window.addEventListener(DRAFT_KEY, read); return () => window.removeEventListener(DRAFT_KEY, read); }
 export function takeDraft(): string {
 	try {
 		const text = sessionStorage.getItem(DRAFT_KEY) ?? "";
@@ -52,9 +53,10 @@ export const PALETTE: readonly PaletteItem[] = [
 	{ id: "rooms", label: "Study rooms", hint: "Study with others on one clock", words: "room host join code pomodoro focus timer together class" },
 	{ id: "sessions", label: "Show or hide sessions", hint: "Your earlier sessions", shortcut: "Ctrl+B", words: "history list sidebar" },
 	{ id: "find-session", label: "Search your sessions", hint: "Find an earlier session by name", shortcut: "Ctrl+Shift+F", words: "find history" },
-	{ id: "graph", label: "Knowledge graph", hint: "The map of what you know", shortcut: "Ctrl+G", words: "mind map graph home" },
+	{ id: "graph", label: "Your map", hint: "Everything you have covered", shortcut: "Ctrl+G", words: "mind map knowledge graph topics" },
+	{ id: "strengths", label: "Your strengths", hint: "Where you do well and where you slip, over time", words: "weaknesses mistakes progress stats chart insights improve" },
 	{ id: "model", label: "Choose the model", hint: "Which AI model teaches this session", shortcut: "Ctrl+K", words: "model ai deepseek gemini thinking effort" },
-	{ id: "settings", label: "Settings", hint: "Providers, appearance, wallpaper, keyboard", shortcut: "Ctrl+,", words: "preferences keys wallpaper appearance" },
+	{ id: "settings", label: "Settings", hint: "Look, wallpaper, AI, account", shortcut: "Ctrl+,", words: "preferences keys wallpaper appearance" },
 	{ id: "shortcuts", label: "Keyboard shortcuts", hint: "The full list", shortcut: "?", words: "keys help cheat sheet" },
 ];
 
@@ -71,8 +73,9 @@ const IDEAS = [
 	"Give me one exam-style problem and mark my method, not just my answer.",
 ];
 
-/** What "Surprise me" starts: a review that is due, else a problem on something from the graph, else an idea. */
-export async function pickSurprise(fetcher: typeof fetch = fetch, random: () => number = Math.random): Promise<{ mode: "teach" | "practice"; text: string }> {
+/** What "Surprise me" starts: a review that is due, else half the time a real past-paper question, else a problem on
+ * something from the graph, else the past-paper question or an idea. */
+export async function pickSurprise(fetcher: typeof fetch = fetch, random: () => number = Math.random, paper: () => Promise<PaperQuestion | null> = () => tryQuestion(Math.floor(Math.random() * 20))): Promise<{ mode: "teach" | "practice"; text: string }> {
 	const json = async (url: string) => { try { const r = await fetcher(url); return r.ok ? await r.json() : null; } catch { return null; } };
 	const reviews = await json("/api/graph/reviews");
 	const due = Array.isArray(reviews?.due) ? reviews.due.filter((d: { name?: unknown }) => typeof d?.name === "string" && d.name) : [];
@@ -80,29 +83,28 @@ export async function pickSurprise(fetcher: typeof fetch = fetch, random: () => 
 		const names = due.slice(0, 3).map((d: { name: string }) => d.name).join(", ");
 		return { mode: "practice", text: `Review what is due for me: ${names}.` };
 	}
+	const question = await paper().catch(() => null);
+	if (question && random() < 0.5) return { mode: "practice", text: paperPrompt(question) };
 	const graph = await json("/api/graph");
 	const nodes = Array.isArray(graph?.nodes) ? graph.nodes.filter((n: { name?: unknown }) => typeof n?.name === "string" && n.name) : [];
 	if (nodes.length > 0) {
 		const node = nodes[Math.floor(random() * nodes.length)] as { name: string };
 		return { mode: "practice", text: `Give me a practice problem on ${node.name}.` };
 	}
+	if (question) return { mode: "practice", text: paperPrompt(question) };
 	return { mode: "teach", text: IDEAS[Math.floor(random() * IDEAS.length)]! };
 }
 
-function RailButton({ icon: Icon, label, onClick, active, testid, anim }: { icon: LucideIcon; label: string; onClick: () => void; active?: boolean; testid?: string; anim?: string }) {
+const ICONS: Record<NavId, LucideIcon> = { home: HouseIcon, map: NetworkIcon, files: LibraryIcon, schemes: FileCheck2Icon, rooms: UsersIcon, more: MenuIcon, settings: SettingsIcon };
+const ANIM: Record<NavId, string> = { home: "lift", map: "pulse", files: "lid", schemes: "lift", rooms: "lift", more: "slide", settings: "gear" };
+
+/** One place on the rail: icon and name, marked when it is where you are. */
+export function RailTab({ icon: Icon, label, href, active, anim, testid }: { icon: LucideIcon; label: string; href: string; active: boolean; anim?: string; testid?: string }) {
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-label={label}
-			aria-pressed={active}
-			data-tip={label}
-			data-testid={testid}
-			data-anim={anim}
-			className={cn("crux-rail-btn lh-no-drag", active && "is-active")}
-		>
+		<Link href={href} aria-current={active ? "page" : undefined} data-anim={anim} data-testid={testid} className={cn("crux-rail-btn crux-rail-tab lh-no-drag", active && "is-active")}>
 			<Icon className="size-5" strokeWidth={1.75} aria-hidden />
-		</button>
+			<span>{label}</span>
+		</Link>
 	);
 }
 
@@ -126,7 +128,7 @@ function Palette({ onClose, onRun }: { onClose: () => void; onRun: (id: string, 
 			}}
 			aria-label="Search Crux"
 			data-testid="crux-palette"
-			className="crux-glass lh-no-drag m-auto mt-[14vh] w-[min(560px,92vw)] overflow-hidden rounded-xl p-0 text-foreground backdrop:bg-black/50"
+			className="crux-glass crux-solid lh-no-drag m-auto mt-[14vh] w-[min(560px,92vw)] overflow-hidden rounded-xl p-0 text-foreground backdrop:bg-black/50"
 		>
 			<div className="flex items-center gap-2 border-b border-border/60 px-4">
 				<SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -172,12 +174,9 @@ export function CruxRail({ sessionsOpen, onToggleSessions, onOpenSettings }: { s
 	const router = useRouter();
 	const { account, signOut } = useCruxAccount();
 	const [palette, setPalette] = useState(false);
-	const [hub, setHub] = useState(false);
-	const [schemes, setSchemes] = useState(false);
-	const [rooms, setRooms] = useState(false);
 	const [phone, setPhone] = useState(false);
 	const [desk, setDesk] = useState(false);
-	const deskOk = useDeskAccess();
+	const place = activeNav(usePathname());
 	const [menu, setMenu] = useState(false);
 	const [surprising, setSurprising] = useState(false);
 
@@ -187,28 +186,37 @@ export function CruxRail({ sessionsOpen, onToggleSessions, onOpenSettings }: { s
 		const { mode, text } = await pickSurprise();
 		setSurprising(false);
 		stashDraft(text);
-		router.push(mode === "practice" ? "/chat/new?mode=practice" : "/chat/new");
+		router.push(mode === "practice" ? "/chat/new?mode=practice" : "/chat/new?mode=teach");
 	}, [router, surprising]);
 
 	const run = useCallback((id: string, typed: string) => {
 		setPalette(false);
 		switch (id) {
-			case "teach": router.push("/chat/new"); break;
+			case "teach": router.push("/chat/new?mode=teach"); break;
 			case "practise": router.push("/chat/new?mode=practice"); break;
 			case "surprise": void surprise(); break;
-			case "hub": setHub(true); break;
-			case "schemes": setSchemes(true); break;
-			case "rooms": setRooms(true); break;
+			case "hub": router.push("/files"); break;
+			case "schemes": router.push("/schemes"); break;
+			case "rooms": router.push("/rooms"); break;
 			case "phone": setPhone(true); break;
+			case "desk": setDesk(true); break;
+			case "setup": openCruxSetup(); break;
+			case "search": setPalette(true); break;
 			case "sessions": onToggleSessions(); break;
 			case "find-session": if (!sessionsOpen) onToggleSessions(); setTimeout(() => runAction("sessions-search"), 250); break;
-			case "graph": router.push("/"); break;
+			case "strengths": router.push("/strengths"); break;
+			case "graph": router.push("/map"); break;
 			case "model": runAction("open-model-picker"); break;
 			case "settings": onOpenSettings(); break;
 			case "shortcuts": runAction("cheat-sheet"); break;
-			case "ask": stashDraft(typed); router.push("/chat/new"); break;
+			case "ask": stashDraft(typed); router.push("/chat/new?mode=teach"); break;
 		}
 	}, [router, surprise, onToggleSessions, onOpenSettings, sessionsOpen]);
+
+	// The More page asks for these from outside the rail.
+	const runRef = useRef(run);
+	runRef.current = run;
+	useEffect(() => onRunCrux((id) => runRef.current(id, "")), []);
 
 	// Ctrl+P (or Cmd+P) opens the palette from anywhere.
 	useEffect(() => {
@@ -222,23 +230,12 @@ export function CruxRail({ sessionsOpen, onToggleSessions, onOpenSettings }: { s
 	const initial = (account?.name || "?").trim().charAt(0).toUpperCase() || "?";
 	return (
 		<nav className="crux-rail lh-drag" aria-label="Crux" data-testid="crux-rail">
-			<Link href="/" aria-label="Home: knowledge graph" data-tip="Home" className="crux-rail-btn lh-no-drag mb-1">
-				<LhMark className="crux-rail-mark size-7" />
+			<Link href="/" aria-label="Crux home" className="crux-rail-btn lh-no-drag mb-1">
+				<LhMark className="crux-rail-mark size-8" />
 			</Link>
-			<RailButton icon={PlusIcon} label="New session (Ctrl+N)" onClick={() => router.push("/chat/new")} testid="rail-new" anim="spin" />
-			<RailButton icon={PanelLeftIcon} label="Sessions (Ctrl+B)" onClick={onToggleSessions} active={sessionsOpen} testid="rail-sessions" anim="slide" />
-			<RailButton icon={DumbbellIcon} label="Practise" onClick={() => router.push("/chat/new?mode=practice")} testid="rail-practise" anim="lift" />
-			<RailButton icon={NetworkIcon} label="Knowledge graph (Ctrl+G)" onClick={() => router.push("/")} testid="rail-graph" anim="pulse" />
-			<span className="crux-rail-sep" aria-hidden />
-			<RailButton icon={SearchIcon} label="Search Crux (Ctrl+P)" onClick={() => setPalette(true)} testid="rail-search" anim="lens" />
-			<RailButton icon={LibraryIcon} label="Hub files" onClick={() => setHub(true)} testid="rail-hub" anim="lid" />
-			<RailButton icon={FileCheck2Icon} label="Marking schemes" onClick={() => setSchemes(true)} testid="rail-schemes" anim="lift" />
-			<RailButton icon={UsersIcon} label="Study rooms" onClick={() => setRooms(true)} testid="rail-rooms" anim="lift" />
-			{deskOk && <RailButton icon={InboxIcon} label="Hub files desk" onClick={() => setDesk(true)} testid="rail-desk" anim="lid" />}
-			<RailButton icon={SparklesIcon} label={surprising ? "Picking something…" : "Surprise me"} onClick={() => void surprise()} testid="rail-surprise" anim="twinkle" />
+			{NAV.filter((n) => n.id !== "settings").map((n) => <RailTab key={n.id} icon={ICONS[n.id]} label={n.label} href={n.href} active={place === n.id} anim={ANIM[n.id]} testid={`rail-${n.id}`} />)}
 			<span className="flex-1" />
-			<RailButton icon={KeyboardIcon} label="Keyboard shortcuts (?)" onClick={() => runAction("cheat-sheet")} testid="rail-shortcuts" anim="tap" />
-			<RailButton icon={SettingsIcon} label="Settings (Ctrl+,)" onClick={onOpenSettings} testid="rail-settings" anim="gear" />
+			<RailTab icon={SettingsIcon} label="Settings" href="/settings" active={place === "settings"} anim={ANIM.settings} testid="rail-settings" />
 			{account && (
 				<div className="relative lh-no-drag">
 					<button
@@ -253,7 +250,7 @@ export function CruxRail({ sessionsOpen, onToggleSessions, onOpenSettings }: { s
 						{account.avatar ? <img src={account.avatar} alt="" className="size-full rounded-full object-cover" referrerPolicy="no-referrer" /> : initial}
 					</button>
 					{menu && (
-						<div className="crux-glass absolute bottom-0 left-12 z-50 w-56 rounded-xl p-3 text-sm" role="menu">
+						<div className="crux-glass crux-solid absolute bottom-0 left-[60px] z-50 w-56 rounded-xl p-3 text-sm" role="menu">
 							<p className="truncate font-medium">{account.name || "Signed in"}</p>
 							<div className="mt-1 flex items-center gap-2">
 								<PlanStars star={PLAN_STAR[account.tier] ?? null} className="size-8 shrink-0" />
@@ -275,9 +272,6 @@ export function CruxRail({ sessionsOpen, onToggleSessions, onOpenSettings }: { s
 				</div>
 			)}
 			{palette && <Palette onClose={() => setPalette(false)} onRun={run} />}
-			{hub && <HubDialog bridge={typeof window === "undefined" ? undefined : window.lh?.crux} onClose={() => setHub(false)} />}
-			{schemes && <SchemesDialog bridge={typeof window === "undefined" ? undefined : window.lh?.crux} onClose={() => setSchemes(false)} />}
-			{rooms && <RoomsDialog onClose={() => setRooms(false)} />}
 			{phone && <PhoneDialog onClose={() => setPhone(false)} />}
 			{desk && <DeskDialog onClose={() => setDesk(false)} />}
 		</nav>

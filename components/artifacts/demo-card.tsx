@@ -7,6 +7,7 @@ import { InvertDiscIcon } from "@/components/artifacts/invert-disc";
 import { ChatActionsContext } from "@/components/chat";
 import { downloadFile, slugFilename } from "@/components/artifacts/download";
 import { DispatchCard } from "@/components/artifacts/dispatch-card";
+import { withSliderKit } from "@/lib/slider/kit";
 import type { ArtifactPartProps, DemoResult } from "@/src/core";
 
 /**
@@ -47,7 +48,8 @@ setTimeout(post,400);
 })();</script>`;
 
 /** Inject the bridge before </body> (or at the end of a body-less document). */
-export function buildDemoSrcDoc(html: string): string {
+export function buildDemoSrcDoc(source: string): string {
+	const html = withSliderKit(source);
 	if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${DEMO_BRIDGE_SCRIPT}</body>`);
 	return `${html}${DEMO_BRIDGE_SCRIPT}`;
 }
@@ -112,9 +114,9 @@ export function DemoOutputCard({
 	if (failed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="demo-card-failed">
-				<div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+				<div className="flex items-center gap-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 					Interactive demo
-					<span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>
+					<span className="rounded bg-bad/15 px-1.5 py-0.5 text-bad">failed</span>
 				</div>
 				<p className="mt-2 text-sm text-muted-foreground">{result.notes ?? "The demo could not be built."}</p>
 			</div>
@@ -176,7 +178,7 @@ function DemoFrame({
 			   figure card's grammar plus a name. Switch + download far right. */}
 			<div className="flex items-center justify-between gap-2">
 				<div className="flex min-w-0 items-baseline gap-2">
-					<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					<span className="shrink-0 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 						interactive demo
 					</span>
 					<span className="truncate text-xs font-medium tracking-wide text-foreground">{title}</span>
@@ -193,7 +195,7 @@ function DemoFrame({
 						type="button"
 						aria-label="Download demo as HTML"
 						title="Download as HTML"
-						onClick={() => downloadFile(`${slugFilename(title)}.html`, html, "text/html")}
+						onClick={() => downloadFile(`${slugFilename(title)}.html`, withSliderKit(html), "text/html")}
 						data-testid="demo-download"
 						className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 					>
@@ -247,7 +249,7 @@ export function DemoErrorChip({
 }) {
 	return (
 		<div
-			className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-500"
+			className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad"
 			data-testid="demo-error-chip"
 		>
 			<span className="font-medium">This demo threw an error</span>
@@ -258,7 +260,7 @@ export function DemoErrorChip({
 				<button
 					type="button"
 					onClick={onSend}
-					className="rounded-md border border-red-500/40 px-2 py-1 text-xs font-medium hover:bg-red-500/15"
+					className="rounded-md border border-bad/40 px-2 py-1 text-xs font-medium hover:bg-bad/15"
 					data-testid="demo-error-send"
 				>
 					Send to teacher

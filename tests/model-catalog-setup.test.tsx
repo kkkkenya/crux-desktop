@@ -14,7 +14,7 @@ import { StatsBar } from "../components/stats-bar.tsx";
 import type { ModelCatalogEntry, ModelCatalogResponse, ModelsSettings } from "../src/core/index.ts";
 
 const dom = parseHTML("<html><body></body></html>");
-Object.assign(globalThis, {
+Object.assign(globalThis, { self: globalThis,
 	window: dom.window, document: dom.document, Element: dom.window.Element,
 	HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement, HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
 	CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true,
@@ -251,7 +251,7 @@ for (const result of ["override", "legacy", "http-failure", "network-failure"] a
 	await warm(body); const identities: Array<string | undefined> = [];
 	await render(<><Reader /><StatsBar turns={[]} chatId="fixture" onModelChange={(id) => { identities.push(id); }} /></>);
 	assert.ok(snapshot.catalog, "catalog is already known, not the deferred unknown-catalog case");
-	assert.equal(element("stats-model").textContent, "—▾");
+	assert.ok(!document.querySelector('[data-testid="stats-model"]'), "no model button until this session's own model is known");
 	assert.equal(identities.at(-1), undefined);
 	assert.equal(selectedModelUnavailable(snapshot.catalog, identities.at(-1)), false, "pending session cannot block Send using global Strong");
 	await act(async () => {
@@ -262,6 +262,7 @@ for (const result of ["override", "legacy", "http-failure", "network-failure"] a
 	const expected = result === "legacy" ? `${a.provider}:${a.id}` : result === "override" ? `other:${b.id}` : undefined;
 	assert.equal(identities.at(-1), expected);
 	assert.equal(selectedModelUnavailable(snapshot.catalog, identities.at(-1)), result === "legacy", "only a confirmed legacy record may inherit the unavailable Strong pin");
+	assert.equal(Boolean(document.querySelector('[data-testid="stats-model"]')), expected !== undefined, "a failed read never claims that no model is chosen");
 	assert.equal(document.querySelector('[data-testid="model-menu"]'), null);
 	assert.deepEqual(writes, []);
 });
@@ -289,7 +290,7 @@ test("shared refresh fences late failure as well as late success, and Retry clea
 	await answer(4, fresh);
 });
 
-test("cache retention is hidden by default, slot-specific, resettable, and preserved by model/thinking edits", async () => {
+test("cache retention sits with long sessions on the Advanced page, slot-specific, resettable, and preserved by model/thinking edits", async () => {
 	installFetch(); await warm();
 	const changes: ModelsSettings[] = [];
 	const initial: ModelsSettings = {
@@ -302,12 +303,7 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 		return <AgentSection agent={undefined} models={models} graph={undefined} compaction={undefined} onCompactionChange={() => {}} onSectionChange={() => {}} onModelsChange={(next) => { changes.push(next); setModels(next); }} />;
 	}
 	await render(<Settings />); await answer(1, catalog());
-	assert.equal(element("models-advanced").textContent, "Show advanced settings");
-	assert.equal(element("models-advanced").getAttribute("aria-expanded"), "false");
-	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]'), null);
 	assert.equal(changes.length, 0, "mounting untouched controls writes nothing");
-	await click("models-advanced");
-	assert.equal(element("models-advanced").textContent, "Hide advanced settings");
 	assert.equal(element("slot-cache-strong").textContent, "Cache: long▾");
 	assert.equal(element("slot-cache-cheap").textContent, "Cache: default▾");
 	assert.equal(element("slot-cache-vision").textContent, "Cache: not requested▾");
@@ -332,13 +328,7 @@ test("cache retention is hidden by default, slot-specific, resettable, and prese
 	assert.equal(changes.at(-1)?.strong?.cacheRetention, "long");
 	await click("slot-thinking-strong"); await click("thinking-option-off");
 	assert.equal(changes.at(-1)?.strong?.cacheRetention, "long");
-	await click("slot-cache-strong");
-	await click("models-advanced");
-	assert.equal(document.querySelector('[data-testid="slot-cache-menu-strong"]'), null, "collapse also closes the portaled menu");
-	await click("models-advanced");
-	assert.equal(element("slot-cache-strong").textContent, "Cache: long▾", "hiding did not reset the preference");
-	await render(<Settings key="new-open" />);
-	assert.equal(document.querySelector('[data-testid="slot-cache-strong"]'), null, "a new settings mount starts collapsed");
+	assert.equal(element("slot-cache-strong").textContent, "Cache: long▾", "other edits did not reset the preference");
 });
 
 test("initial setup exposes no advanced controls and preserves all saved retention preferences on Save", async () => {

@@ -2,7 +2,7 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { parseHTML } from "linkedom";
-import { SettingsDialogBody } from "../components/settings/settings-dialog.tsx";
+import { SettingsBody } from "../components/settings/settings-page.tsx";
 import { parseCompactionSettingsBody } from "../src/server/settings-body.ts";
 
 (globalThis as Record<string, unknown>).React = React;
@@ -48,13 +48,13 @@ async function withDialog(run: (harness: {
 		if (url === "/api/settings/prompts") return Response.json({ prober: [], teacher: [], practice: [] });
 		throw new Error(`Unexpected request ${url}`);
 	};
-	for (const [key, value] of Object.entries({ window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, fetch: fetchStub })) {
+	for (const [key, value] of Object.entries({ self: globalThis, window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, fetch: fetchStub })) {
 		previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
 		Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 	}
 	const { createRoot } = await import("react-dom/client");
 	let root = createRoot(document.getElementById("root")!);
-	const render = () => root.render(<SettingsDialogBody initialSection="agent" onClose={() => {}} />);
+	const render = () => root.render(<SettingsBody view="advanced" />);
 	const reopen = async () => {
 		await act(async () => root.unmount());
 		root = createRoot(document.getElementById("root")!);

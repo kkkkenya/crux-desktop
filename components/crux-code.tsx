@@ -77,7 +77,7 @@ export function CodePanel({ onClose, load }: { onClose: () => void; load?: OpenC
 	return (
 		<aside className="crux-code-panel crux-glass lh-no-drag" aria-label="Code" data-testid="code-panel">
 			<header className="flex items-center gap-2">
-				<CodeIcon className="size-4 text-primary" aria-hidden />
+				<CodeIcon className="size-4 text-wall" aria-hidden />
 				<b className="flex-1 text-sm">Code</b>
 				<select className="crux-room-input py-1 text-xs" aria-label="Language" value={lang} onChange={(e) => { setLang(e.target.value as Lang); setRows(null); setSub(null); }}>
 					{(Object.keys(LANGS) as Lang[]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
@@ -141,8 +141,8 @@ export function CodeChip() {
 		<>
 			<Hint label="Run Python, SQL or JavaScript here" side="bottom">
 				<button type="button" data-testid="code-chip" aria-expanded={open} onClick={() => setOpen((o) => !o)} onPointerEnter={() => warmEngine("python")}
-					className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground">
-					<CodeIcon className="size-3.5 text-primary" aria-hidden />
+					className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-muted-foreground transition-colors hover:border-border hover:text-foreground">
+					<CodeIcon className="size-3.5 text-wall" aria-hidden />
 					<span className="sr-only xl:not-sr-only">Code</span>
 				</button>
 			</Hint>

@@ -121,9 +121,9 @@ export function SourcesChip({ open, fresh, onToggle }: { open: boolean; fresh: b
 			aria-pressed={open}
 			title={open ? "Close your documents" : fresh ? "The tutor mentioned one of your documents" : "Your documents for this session"}
 			onClick={onToggle}
-			className="lh-no-drag relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground aria-pressed:border-primary/60 aria-pressed:text-foreground"
+			className="lh-no-drag relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-muted-foreground transition-colors hover:border-border hover:text-foreground aria-pressed:border-wall/60 aria-pressed:text-foreground"
 		>
-			<LibraryIcon className="size-3.5 text-primary" aria-hidden />
+			<LibraryIcon className="size-3.5 text-wall" aria-hidden />
 			Sources
 			{fresh && <span className="crux-context-dot" aria-label="new reference" />}
 		</button>
@@ -190,10 +190,10 @@ export function SessionContextPanel({ chatId, docs, target, onShow, onClose }: {
 	const where = place ? whereText(blocks, place) : "";
 	return (
 		<aside data-testid="session-context" aria-label="Your documents"
-			className="lh-no-drag flex h-dvh w-[min(440px,38vw)] min-w-[280px] shrink-0 flex-col border-l border-border bg-card/80 backdrop-blur-md">
+			className="lh-no-drag crux-sheet flex w-[min(440px,38vw)] min-w-[280px] shrink-0 flex-col">
 			<header className="flex h-15 shrink-0 items-center gap-2 border-b border-border px-3">
-				<LibraryIcon className="size-4 text-primary" aria-hidden />
-				<span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your documents</span>
+				<LibraryIcon className="size-4 text-wall" aria-hidden />
+				<span className="text-xs font-semibold first-letter:uppercase text-muted-foreground">Your documents</span>
 				<div className="flex-1" />
 				<button type="button" aria-label="Close your documents" title="Close" onClick={onClose} className="cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
 					<XIcon className="size-4" />
@@ -219,9 +219,9 @@ export function SessionContextPanel({ chatId, docs, target, onShow, onClose }: {
 			{doc && (
 				<div className="flex shrink-0 items-center gap-2 px-4 pt-2 text-xs text-muted-foreground" role="status">
 					{target?.ref && target.doc === current && showOriginal
-						? <><LocateFixedIcon className="size-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 truncate">The tutor means {[page ? `p. ${page}` : "", lookFor ? `“${lookFor}”` : ""].filter(Boolean).join(", ") || "this file"}</span></>
+						? <><LocateFixedIcon className="size-3.5 shrink-0 text-wall" aria-hidden /><span className="min-w-0 truncate">The tutor means {[page ? `p. ${page}` : "", lookFor ? `“${lookFor}”` : ""].filter(Boolean).join(", ") || "this file"}</span></>
 						: target?.ref && target.doc === current
-						? place ? <><LocateFixedIcon className="size-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 truncate">The tutor means {where}</span></>
+						? place ? <><LocateFixedIcon className="size-3.5 shrink-0 text-wall" aria-hidden /><span className="min-w-0 truncate">The tutor means {where}</span></>
 							: <span>The tutor mentioned this document</span>
 						: <span className="min-w-0 truncate">{doc.name}</span>}
 					<div className="flex-1" />

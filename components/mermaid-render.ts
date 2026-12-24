@@ -20,15 +20,13 @@ import type { MermaidConfig } from "mermaid";
  *  never render larger than the session's own text). */
 export const MERMAID_FONT_SIZE = 16;
 
-// The app is dark-only (html.dark in the root layout) — diagrams render in
-// mermaid's dark theme. (Moved from ai-elements/message.tsx when the
-// renderer became app-owned; the old `mermaid` prop wiring is retired.)
-export const mermaidTheme: MermaidConfig = {
+/** Diagrams follow the app's light or dark look. */
+export const mermaidTheme = (look: "light" | "dark"): MermaidConfig => ({
 	fontFamily: "ui-sans-serif, system-ui, sans-serif",
 	fontSize: MERMAID_FONT_SIZE,
 	securityLevel: "strict",
-	theme: "dark",
-};
+	theme: look === "dark" ? "dark" : "default",
+});
 
 // Mermaid is large: load it on the first diagram, not with every page.
 let plugin: Promise<ReturnType<typeof createMermaidPlugin>> | undefined;
@@ -36,12 +34,12 @@ let plugin: Promise<ReturnType<typeof createMermaidPlugin>> | undefined;
 /** Render one chart source to an svg string. The id is unique per call —
  *  mermaid caches rendered ids, and a repeated id across charts/renders
  *  returns the stale svg (the bug streamdown's own id minting avoids). */
-export async function renderMermaid(chart: string): Promise<string> {
+export async function renderMermaid(chart: string, look: "light" | "dark" = "light"): Promise<string> {
 	const id = `lh-mermaid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 	plugin ??= import("@streamdown/mermaid").then((m) => m.createMermaidPlugin(), (error) => {
 		plugin = undefined; // a failed chunk load may succeed on the next diagram
 		throw error;
 	});
-	const { svg } = await (await plugin).getMermaid(mermaidTheme).render(id, chart);
+	const { svg } = await (await plugin).getMermaid(mermaidTheme(look)).render(id, chart);
 	return svg;
 }

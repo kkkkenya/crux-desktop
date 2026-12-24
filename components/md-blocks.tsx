@@ -37,6 +37,7 @@ import {
 	useIsCodeFenceIncomplete,
 } from "streamdown";
 import type { ExtraProps } from "streamdown";
+import { useResolvedTheme } from "@/components/crux-look";
 import { MERMAID_FONT_SIZE, renderMermaid } from "@/components/mermaid-render";
 import { MermaidError } from "@/components/mermaid-error";
 import { FbdBlock } from "@/components/fbd-block";
@@ -152,6 +153,7 @@ function MermaidInline({ chart }: { chart: string }) {
 	const [error, setError] = useState<string | null>(null);
 	const [attempt, setAttempt] = useState(0);
 	const overlay = useSessionMermaid();
+	const look = useResolvedTheme();
 	const incomplete = useIsCodeFenceIncomplete();
 	// The font-parity cap (owner rule, 2026-09-19): the house CSS
 	// (`max-width: 100% !important`) overrides mermaid's own natural-size cap,
@@ -173,9 +175,9 @@ function MermaidInline({ chart }: { chart: string }) {
 	useEffect(() => {
 		if (incomplete) return;
 		let cancelled = false;
-		setSvg(null);
+		setSvg(null); // also when the look changes: the diagram is drawn again in its colours
 		setError(null);
-		renderMermaid(chart)
+		renderMermaid(chart, look)
 			.then((s) => {
 				if (!cancelled) setSvg(s);
 			})
@@ -185,7 +187,7 @@ function MermaidInline({ chart }: { chart: string }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [chart, attempt, incomplete]);
+	}, [chart, attempt, incomplete, look]);
 
 	if (incomplete || (svg === null && error === null)) {
 		return (
@@ -379,7 +381,7 @@ export function MarkdownBlockquote(props: ComponentProps<"blockquote"> & ExtraPr
 		<div
 			data-testid="md-callout"
 			data-alert-kind={alert.kind}
-			className="my-4 w-fit max-w-full border border-white px-4 py-3 [&> :first-child]:mt-0 [&> :last-child]:mb-0"
+			className="my-4 w-fit max-w-full border border-foreground px-4 py-3 [&> :first-child]:mt-0 [&> :last-child]:mb-0"
 		>
 			{alert.children}
 		</div>

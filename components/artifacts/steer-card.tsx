@@ -69,7 +69,7 @@ function AbortedBadge({ kind }: { kind: string }) {
 	return (
 		<div data-testid="job-aborted-badge" className="flex items-center gap-2 text-xs text-muted-foreground">
 			<CircleX className="size-3.5" />
-			<span className="font-medium uppercase tracking-wide">{kind}</span>
+			<span className="font-semibold first-letter:uppercase">{kind}</span>
 			<span>aborted by the learner</span>
 		</div>
 	);
@@ -88,7 +88,7 @@ function PdfCompleteBadge({ result }: { result: PdfResult }) {
 		<details data-testid="pdf-complete-badge" className="group w-full text-xs text-muted-foreground">
 			<summary className="flex cursor-pointer select-none list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
 				<CheckIcon className="size-3.5" />
-				<span className="font-medium uppercase tracking-wide">PDF</span>
+				<span className="font-semibold first-letter:uppercase">PDF</span>
 				<span>reading complete</span>
 				{readPages.length > 0 && (
 					<span>
@@ -103,7 +103,7 @@ function PdfCompleteBadge({ result }: { result: PdfResult }) {
 			</div>
 		</details>
 		{result.notice && (
-			<p role="note" data-testid="pdf-notice" className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+			<p role="note" data-testid="pdf-notice" className="mt-2 text-xs text-warn">
 				{result.notice}
 			</p>
 		)}
@@ -121,7 +121,7 @@ function ResearchCompleteBadge({ result }: { result: ResearchResult }) {
 		<details data-testid="research-complete-badge" className="group w-full text-xs text-muted-foreground">
 			<summary className="flex cursor-pointer select-none list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
 				<CheckIcon className="size-3.5" />
-				<span className="font-medium uppercase tracking-wide">Research</span>
+				<span className="font-semibold first-letter:uppercase">Research</span>
 				<span>complete</span>
 				{result.sources.length > 0 && <span>· {result.sources.length} sources</span>}
 				<span className="ml-1 text-xs text-muted-foreground/70 group-open:hidden">view brief</span>

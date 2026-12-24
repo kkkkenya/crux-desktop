@@ -8,10 +8,11 @@
  * which tells the Hub admin. Pages the tutor saved for this student are listed too.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileCheck2Icon, FileTextIcon, XIcon } from "lucide-react";
+import { FileCheck2Icon, FileTextIcon } from "lucide-react";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { CruxPage } from "@/components/crux-page";
 import { openInCrux } from "@/components/crux-reader";
 import type { CruxBridge, CruxSchemes, CruxUnit } from "@/components/crux-hub";
 
@@ -20,8 +21,8 @@ const ASKED = "crux:schemes-asked";
 export const stem = (name: string) => String(name || "").replace(/ \[\d+\](?=\.[^.]+$)/, "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/_/g, " ").trim();
 const askedList = (): string[] => { try { return JSON.parse(localStorage.getItem(ASKED) || "[]") as string[]; } catch { return []; } };
 
-export function SchemesDialog({ bridge, onClose }: { bridge: CruxBridge | undefined; onClose: () => void }) {
-	const dialogRef = useRef<HTMLDialogElement>(null);
+export function SchemesPage() {
+	const [bridge, setBridge] = useState<CruxBridge | undefined | null>(null); // null until mounted: only the desktop app has it
 	const [units, setUnits] = useState<CruxUnit[] | null>(null);
 	const [unit, setUnit] = useState<string | null>(null);
 	const [list, setList] = useState<CruxSchemes | null>(null);
@@ -31,7 +32,7 @@ export function SchemesDialog({ bridge, onClose }: { bridge: CruxBridge | undefi
 	const [failed, setFailed] = useState(false);
 	const current = useRef<string | null>(null);
 
-	useEffect(() => { const d = dialogRef.current; if (d && !d.open) d.showModal(); setAsked(askedList()); }, []);
+	useEffect(() => { setBridge(window.lh?.crux); setAsked(askedList()); }, []);
 	useEffect(() => {
 		if (!bridge) return;
 		let live = true;
@@ -79,7 +80,6 @@ export function SchemesDialog({ bridge, onClose }: { bridge: CruxBridge | undefi
 		if (!saved) { setMessage("The file could not be downloaded. Check your connection."); return; }
 		if (!saved.ok) { setMessage(saved.error); return; }
 		openInCrux({ path: saved.value.path, name });
-		dialogRef.current?.close();
 	};
 	const ask = async (id: string) => {
 		const code = current.current;
@@ -111,20 +111,9 @@ export function SchemesDialog({ bridge, onClose }: { bridge: CruxBridge | undefi
 	);
 
 	return (
-		<dialog ref={dialogRef} onClose={onClose}
-			onMouseDown={(e) => { const b = dialogRef.current?.getBoundingClientRect(); if (b && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) dialogRef.current?.close(); }}
-			aria-labelledby="schemes-title" data-testid="schemes-dialog"
-			className="lh-no-drag m-auto max-h-[82vh] w-[min(640px,92vw)] overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/60">
-			<div className="flex max-h-[82vh] flex-col">
-				<header className="flex items-start gap-3 border-b border-border/60 px-6 pb-4 pt-5">
-					<div className="min-w-0 flex-1">
-						<h2 id="schemes-title" className="font-title text-2xl tracking-tight">Marking schemes</h2>
-						<p className="mt-1 text-xs text-muted-foreground">The scheme for a paper, without a lesson around it. Opening one never uses a download.</p>
-					</div>
-					<Button type="button" size="icon-sm" variant="ghost" className="cursor-pointer" aria-label="Close" onClick={() => dialogRef.current?.close()}><XIcon className="size-4" /></Button>
-				</header>
-				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-					{!bridge?.schemes ? (
+		<CruxPage title="Marking schemes" lead="The scheme for a paper, without a lesson around it. Opening one never uses a download." testid="schemes-page">
+				<div className="crux-card p-5">
+					{bridge === null ? null : !bridge?.schemes ? (
 						<p className="text-sm text-muted-foreground">Marking schemes open in the Crux desktop app.</p>
 					) : units === null ? (
 						<p className="text-sm text-muted-foreground"><BrailleSpinner label="Loading your units" /> Loading your units…</p>
@@ -134,31 +123,31 @@ export function SchemesDialog({ bridge, onClose }: { bridge: CruxBridge | undefi
 								<div className="flex flex-wrap gap-1.5" data-testid="schemes-units">
 									{units.map((u) => (
 										<button key={u.code} type="button" title={u.title} aria-pressed={unit === u.code} onClick={() => setUnit(u.code)}
-											className={cn("cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors", unit === u.code ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}>
+											className={cn("cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors", unit === u.code ? "border-wall bg-wall/20 text-foreground" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}>
 											{u.code}
 										</button>
 									))}
 								</div>
 							)}
-							{!unit ? <p className="text-sm text-muted-foreground">Pick your units in Hub files first.</p>
+							{!unit ? <p className="text-sm text-muted-foreground">Set up your units first, under More.</p>
 								: list === null ? <p className="text-sm text-muted-foreground"><BrailleSpinner label="Loading schemes" /> Loading {unit}…</p>
 								: (
 									<>
 										{!failed && <section aria-labelledby="schemes-hub">
-											<h3 id="schemes-hub" className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">On the Hub</h3>
+											<h3 id="schemes-hub" className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">On the Hub</h3>
 											{list.schemes.length ? (
-												<ul>{list.schemes.map((s) => row(s.id, stem(s.name), s.paper ? `For ${stem(s.paper)}` : null, <FileCheck2Icon className="size-4 shrink-0 text-primary" aria-hidden />, btn(s.id, "Open", () => void open(s.id, s.name)), "scheme-row"))}</ul>
+												<ul>{list.schemes.map((s) => row(s.id, stem(s.name), s.paper ? `For ${stem(s.paper)}` : null, <FileCheck2Icon className="size-4 shrink-0 text-wall" aria-hidden />, btn(s.id, "Open", () => void open(s.id, s.name)), "scheme-row"))}</ul>
 											) : <p className="text-sm text-muted-foreground">No marking schemes for {unit} on the Hub yet. Ask for one below.</p>}
 										</section>}
 										{list.saved.length > 0 && (
 											<section aria-labelledby="schemes-saved">
-												<h3 id="schemes-saved" className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Made for you</h3>
-												<ul>{list.saved.map((f) => row(f.path, stem(f.name), null, <FileCheck2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />, btn(f.path, "Open", () => { openInCrux({ path: f.path, name: f.name }); dialogRef.current?.close(); }), "scheme-saved"))}</ul>
+												<h3 id="schemes-saved" className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Made for you</h3>
+												<ul>{list.saved.map((f) => row(f.path, stem(f.name), null, <FileCheck2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />, btn(f.path, "Open", () => openInCrux({ path: f.path, name: f.name })), "scheme-saved"))}</ul>
 											</section>
 										)}
 										{list.missing.length > 0 && (
 											<section aria-labelledby="schemes-missing">
-												<h3 id="schemes-missing" className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Papers without a scheme yet</h3>
+												<h3 id="schemes-missing" className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Papers without a scheme yet</h3>
 												<ul>{list.missing.map((p) => {
 													const done = asked.includes(`${unit}|${p.id}`);
 													return row(p.id, stem(p.name), null, <FileTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />,
@@ -173,7 +162,6 @@ export function SchemesDialog({ bridge, onClose }: { bridge: CruxBridge | undefi
 					)}
 					{message && <p role="status" className="mt-4 text-sm text-muted-foreground">{message}</p>}
 				</div>
-			</div>
-		</dialog>
+		</CruxPage>
 	);
 }

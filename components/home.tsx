@@ -2,28 +2,31 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClockIcon, CornerDownLeftIcon, DumbbellIcon } from "lucide-react";
-import { GraphView } from "@/components/graph-view";
-import { MinimalHome } from "@/components/minimal-home";
+import { CalendarClockIcon } from "lucide-react";
+import { ChainTableOverlay } from "@/components/chain-table";
+import { AfterExam, HomeTrialNote, TryCard } from "@/components/crux-extras";
+import { HomeCards } from "@/components/home-cards";
+import { onDraft, takeDraft } from "@/components/crux-rail";
+import { Segmented } from "@/components/settings/controls";
+import { keepHomeDraft, takeHomeDraft, type HomePick } from "@/components/home-draft";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
 import { useFieldCycle } from "@/components/field-cycle";
-import { SidebarToggle } from "@/components/sidebar";
+import { SidebarToggle, useSidebar } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { SourceDocumentsPicker } from "@/components/session-documents";
-import { SessionStarter } from "@/components/start-session";
-import type { DueReview, TurnUsage } from "@/src/core";
+import { SessionStarter, sessionRequest } from "@/components/start-session";
+import type { DueReview, GraphSnapshot, TurnUsage } from "@/src/core";
 
 /**
- * Home — the knowledge graph is the main view, full-bleed edge to edge
- * (owner, graph-view round 1): the canvas owns the whole column, running
- * under the header and the new-session dock, both of which float over it
- * with no gradient scrims. Sessions live in the toggleable sidebar.
+ * Home: ask first. One box in the middle of the page starts a lesson or a
+ * practice session; under it, the last session and the map. Sessions live in
+ * the toggleable panel, the map on its own page (/map).
  */
 
 /** The review affordance's opening message (issue #33): the learner-voiced
@@ -33,13 +36,11 @@ const REVIEW_OPENING_PROMPT = "Review my due material";
 
 export function Home({
 	initialConfigured,
-	rendering = true,
+	startMode,
 }: {
 	initialConfigured: boolean;
-	/** GRAPH RENDERING off (owner, 2026-10-06): the home's main view is
-	 * the chains view, not the canvas. Read server-side per navigation —
-	 * changing the setting applies on the next visit home. */
-	rendering?: boolean;
+	/** What the link that opened the page asked for (/chat/new?mode=…); without one, the mode last used here. */
+	startMode?: "teach" | "practice";
 }) {
 	const router = useRouter();
 	const [topic, setTopic] = useState("");
@@ -110,11 +111,68 @@ export function Home({
 	 *  may carry proposition picks from the chain table (the chip above
 	 *  the composer opens the picker; the picks seed the opening prompt).
 	 *  Not enforcing any input format — the picks are a convenience. */
-	const [mode, setMode] = useState<"teach" | "practice">("teach");
-	const [practiceProps, setPracticeProps] = useState<{ id: string; name: string; statement: string }[]>([]);
+	const [mode, setMode] = useState<"teach" | "practice">(startMode ?? "teach");
+	const [practiceProps, setPracticeProps] = useState<HomePick[]>([]);
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// The chain table is CONTROLLED off this id set (the lifted pick).
 	const pickedIds = useMemo(() => new Set(practiceProps.map((p) => p.id)), [practiceProps]);
+
+	/* Leaving for another page (Files, the map, Settings) keeps what was typed; coming back, or picks sent from
+	 * the map, fill it in again. A started session clears it. */
+	const draftRef = useRef({ mode, picks: practiceProps });
+	draftRef.current = { mode, picks: practiceProps };
+	const startedRef = useRef(false);
+	useEffect(() => {
+		const kept = takeHomeDraft();
+		if (kept.topic) { topicRef.current = kept.topic; setTopic(kept.topic); }
+		if (kept.mode && !startMode) setMode(kept.mode);
+		if (kept.picks) setPracticeProps(kept.picks);
+		if (kept.documents && startMode !== "practice") applyDocuments(kept.documents);
+		return () => {
+			if (!startedRef.current) keepHomeDraft({ ...draftRef.current, topic: topicRef.current, documents: documentsRef.current });
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	// A link followed while already here only changes the mode.
+	const changeMode = (next: "teach" | "practice") => {
+		setMode(next);
+		// Files make up a lesson; practice does not use them.
+		if (next !== "teach" && documentsRef.current.length > 0) applyDocuments([]);
+	};
+	useEffect(() => {
+		if (startMode) changeMode(startMode);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [startMode]);
+	// A request picked in the Crux search or "Surprise me" arrives typed in, ready to send.
+	useEffect(() => {
+		const read = () => {
+			const text = takeDraft();
+			if (!text) return;
+			topicRef.current = text;
+			setTopic(text);
+			topicInputRef.current?.focus();
+		};
+		read();
+		return onDraft(read);
+	}, []);
+
+	/* The map's data: its size for the card, and the topics to pick from. */
+	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
+	useEffect(() => {
+		let alive = true;
+		const read = () => {
+			fetch("/api/graph")
+				.then((r) => (r.ok ? r.json() as Promise<GraphSnapshot> : Promise.reject(new Error(String(r.status)))))
+				.then((next) => { if (alive) setSnapshot(next); })
+				.catch(() => { /* the card says nothing about its size */ });
+		};
+		read();
+		window.addEventListener("lh:graph-revision", read);
+		return () => { alive = false; window.removeEventListener("lh:graph-revision", read); };
+	}, []);
+	const { chats } = useSidebar();
+	const last = useMemo(() => (chats ?? []).reduce<(NonNullable<typeof chats>)[number] | null>((a, b) => (a && a.updatedAt >= b.updatedAt ? a : b), null), [chats]);
 
 	/* DUE REVIEWS (issue #33, retention): fetched once per mount — the
 	 * count behind the review affordance. The ref mirror (the codebase's
@@ -186,12 +244,8 @@ export function Home({
 			// before the learner's first user message, propositions + the
 			// chains among them); the prompt stays the learner's own words.
 			// Source documents (issue #175) ride the same create, teach only.
-			const target = await starterRef.current.start({
-				title: t,
-				...(mode === "practice" ? { kind: "practice" } : {}),
-				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
-				...(mode === "teach" && documentsRef.current.length > 0 ? { sourceDocuments: documentsRef.current } : {}),
-			}, fetch, JSON.stringify(catalog?.slots.strong));
+			const target = await starterRef.current.start(sessionRequest(t, mode, practiceProps, documentsRef.current), fetch, JSON.stringify(catalog?.slots.strong));
+			startedRef.current = true;
 			router.push(target);
 		} catch (err) {
 			startingRef.current = false;
@@ -219,6 +273,7 @@ export function Home({
 				kind: "practice",
 				graphContext: { propositions },
 			}, fetch, JSON.stringify(catalog?.slots.strong));
+			startedRef.current = true;
 			router.push(target);
 		} catch {
 			startingRef.current = false;
@@ -240,48 +295,13 @@ export function Home({
 			    never needs to receive events — the mask routes the pixels. */}
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 
-			{/* The main view — full-bleed (owner, graph-view round 1): no
-			    padding on any side; it runs from the sidebar to the right edge
-			    and from the bottom to the top, under everything else. With
-			    rendering OFF (graph.rendering, owner 2026-10-06) it is the
-			    MINIMAL HOME — a quiet knowledge-base summary + the graph
-			    chrome's survivors; data, extraction, and the pick flow are
-			    untouched, and the chain table stays behind its button. */}
-			<main className="absolute inset-0">
-				{rendering ? (
-					<GraphView
-						chainSelectOpen={chainSelectOpen}
-						practiceSelection={pickedIds}
-						onPracticeSelectionChange={setPracticeProps}
-						onChainSelectClose={() => setChainSelectOpen(false)}
-					/>
-				) : (
-					<MinimalHome
-						chainSelectOpen={chainSelectOpen}
-						practiceSelection={pickedIds}
-						onPracticeSelectionChange={setPracticeProps}
-						onChainSelectClose={() => setChainSelectOpen(false)}
-					/>
-				)}
-			</main>
-
-			{/* Header floats over the graph — pointer-events-none except the
-			    toggle, so the canvas stays draggable/hoverable around it. Carries
-			    no app-region of its own: the strip's drag comes from the mask
-			    div above, and the toggle's lh-no-drag subtracts from it (it is
-			    later in the tree, so the subtraction sticks). */}
-			<header className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 py-2">
-				<div className="pointer-events-auto">
-					<SidebarToggle />
+			<div className="h-full overflow-y-auto">
+				<div className="graph-chrome-fade-in mx-auto flex min-h-full w-full max-w-[49.5rem] flex-col justify-center px-4 py-14">
+				<div className="mb-5 text-center">
+					<h1 className="font-title text-4xl tracking-tight">{mode === "practice" ? "What do you want to practise?" : "What do you want to learn?"}</h1>
+					<p className="mt-2 text-base text-foreground/80">{mode === "practice" ? "Name a topic, pick some from your map, or bring your own problem." : "Name a topic, or add your notes and past papers."}</p>
 				</div>
-			</header>
-
-			{/* New session — same floating blob as the chat composer, docked
-			    OVER the graph (no gradient: the graph runs clean under it to the
-			    bottom edge). Matches chat.tsx's DOCK geometry (max-w-[46rem]
-			    px-4) so nothing shifts when a session starts (owner). */}
-			<div className="pointer-events-none absolute inset-x-0 bottom-0 pb-5">
-				<div className="pointer-events-auto mx-auto w-full max-w-[46rem] px-4">
+				<div className="crux-card lh-no-drag p-3">
 					{/* The pick bar (owner vision, 2026-10-04): the chain
 					    table's selection is PERSISTENT — picked
 					    propositions show here as a count + Clear in EITHER
@@ -329,9 +349,9 @@ export function Home({
 									type="button"
 									data-testid="setup-cta"
 									onClick={() => setSetupOpen(true)}
-									className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+									className="rounded-full border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
 								>
-									Set up your models
+									Choose your models
 								</button>
 							)
 						)}
@@ -339,7 +359,7 @@ export function Home({
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{startError}</p>}
 					<form
 						data-attachment-composer=""
-						className="flex items-end gap-1.5 rounded-2xl border bg-card p-1.5 shadow-lg"
+						className="flex items-end gap-1.5 rounded-xl border bg-card p-1.5 transition-colors focus-within:border-wall"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void start();
@@ -368,20 +388,18 @@ export function Home({
 								void start();
 							}
 						}}
-						placeholder={mode === "practice" ? "What do you want to practice?" : "What do you want to learn?"}
+						placeholder={mode === "practice" ? "e.g. shear force past paper questions" : "e.g. bending moments for my CAT on Friday"}
 						autoFocus
 						className="field-sizing-content lh-input max-h-48 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 outline-none placeholder:text-muted-foreground"
 					/>
 					<AttachFilesButton editorRef={topicInputRef} />
-					{/* No tooltip on the start square — the ↵ glyph is the
-					    affordance (owner, subtlety round 2026-09-25). */}
 					<button
 						type="submit"
 						aria-label="Start session"
 						disabled={(!topic.trim() && !dictation.active) || busy}
-						className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground transition-colors hover:opacity-90 disabled:opacity-40"
+						className="crux-focus flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-default disabled:opacity-40"
 					>
-						<CornerDownLeftIcon className="size-5" />
+						Start
 					</button>
 					</form>
 					{/* Same as the chat view's under-composer stats bar (owner) — no
@@ -392,34 +410,40 @@ export function Home({
 						dictationSlot={<DictationBar dictation={dictation} />}
 						turns={[] as TurnUsage[]}
 						leadingSlot={
-							<div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-background p-0.5" data-testid="home-mode-switch">
-								{(["teach", "practice"] as const).map((m) => (
-									<button
-										key={m}
-										type="button"
-										data-testid={`home-mode-${m}`}
-										onClick={() => {
-										setMode(m);
-										// Documents define a teaching session's curriculum —
-										// switching to practice drops the chosen set.
-										if (m !== "teach" && documentsRef.current.length > 0) applyDocuments([]);
-									}}
-										className={
-											"flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] uppercase tracking-wider transition-colors " +
-											(mode === m
-												? "bg-accent text-foreground"
-												: "text-muted-foreground hover:text-foreground")
-										}
-									>
-										{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}
-										{m === "teach" ? "Teach" : "Practice"}
-									</button>
-								))}
+							<div data-testid="home-mode-switch">
+								<Segmented label="Learn or practise" value={mode} onChange={changeMode} options={[["teach", "Learn"], ["practice", "Practise"]]} />
 							</div>
 						}
 					/>
 				</div>
+				<HomeTrialNote />
+				<HomeCards last={last} topics={snapshot ? snapshot.propositions.length : null} />
+				<TryCard />
+				<AfterExam />
+				</div>
 			</div>
+
+			<header className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-3 py-2">
+				<div className="pointer-events-auto">
+					<SidebarToggle />
+				</div>
+			</header>
+
+			{/* The topic picker, over the page. Last but one in the DOM: a full surface over the drag strip must come after it. */}
+			<ChainTableOverlay
+				open={chainSelectOpen}
+				nodes={snapshot?.propositions ?? []}
+				chains={snapshot?.chains ?? []}
+				sessions={snapshot?.sessions ?? {}}
+				fileSources={snapshot?.fileSources ?? {}}
+				onClose={() => setChainSelectOpen(false)}
+				selectMode
+				controlledSelection={pickedIds}
+				onSelectionChange={(ids) => {
+					const props = snapshot?.propositions ?? [];
+					setPracticeProps([...ids].flatMap((id) => { const n = props.find((p) => p.id === id); return n ? [{ id: n.id, name: n.name, statement: n.statement }] : []; }));
+				}}
+			/>
 
 			{/* First-run setup (unconfigured): the CTA's target and the send
 			    interception's landing surface — stage 1 is the self-contained

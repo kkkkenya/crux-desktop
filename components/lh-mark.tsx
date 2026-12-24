@@ -9,11 +9,11 @@
 export function LhMark({ className = "" }: { className?: string }) {
 	return (
 		<svg viewBox="150 110 730 800" className={className} aria-hidden="true">
-			<g stroke="#f2c200" strokeOpacity="0.5" strokeWidth="14" strokeLinecap="round">
+			<g stroke="var(--a2, currentColor)" strokeOpacity="0.5" strokeWidth="14" strokeLinecap="round">
 				<line x1="494" y1="212" x2="567" y2="811" />
 				<line x1="251" y1="512" x2="802" y2="399" />
 			</g>
-			<g fill="#f2c200">
+			<g fill="var(--a2, currentColor)">
 				<circle cx="494" cy="212" r="44" />
 				<circle cx="251" cy="512" r="54" />
 				<circle cx="802" cy="399" r="42" />
@@ -43,14 +43,14 @@ const STARS: { id: PlanStar; cx: number; cy: number; r: number }[] = [
 export function PlanStars({ star, className = "" }: { star: PlanStar | null; className?: string }) {
 	return (
 		<svg viewBox="100 60 830 900" className={className} role="img" aria-label={star ? `${STAR_NAME[star]}, your plan's star in the Southern Cross` : "The Southern Cross"}>
-			<g stroke="#f2c200" strokeOpacity="0.25" strokeWidth="14" strokeLinecap="round">
+			<g stroke="var(--a2, currentColor)" strokeOpacity="0.25" strokeWidth="14" strokeLinecap="round">
 				<line x1="494" y1="212" x2="567" y2="811" />
 				<line x1="251" y1="512" x2="802" y2="399" />
 			</g>
 			{STARS.map((s) => (
 				<g key={s.id}>
-					{s.id === star && <circle cx={s.cx} cy={s.cy} r={s.r * 2.2} fill="#f2c200" opacity="0.25" />}
-					<circle cx={s.cx} cy={s.cy} r={s.id === star ? s.r * 1.25 : s.r} fill="#f2c200" opacity={s.id === star ? 1 : 0.3} />
+					{s.id === star && <circle cx={s.cx} cy={s.cy} r={s.r * 2.2} fill="var(--a2, currentColor)" opacity="0.25" />}
+					<circle cx={s.cx} cy={s.cy} r={s.id === star ? s.r * 1.25 : s.r} fill="var(--a2, currentColor)" opacity={s.id === star ? 1 : 0.3} />
 				</g>
 			))}
 		</svg>

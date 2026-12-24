@@ -2,14 +2,14 @@ import React, { act } from "react";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { SettingsDialogBody } from "../components/settings/settings-dialog.tsx";
+import { SettingsBody } from "../components/settings/settings-page.tsx";
 
 type Write = (section: string, body: Record<string, unknown>) => Promise<Response> | Response;
 
 async function withDialog(
 	initial: object,
 	write: Write,
-	run: (host: HTMLElement, click: (selector: string) => Promise<void>) => Promise<void>,
+	run: (host: HTMLElement, click: (selector: string) => Promise<void>, go: (view: "main" | "advanced") => Promise<void>) => Promise<void>,
 ) {
 	const dom = parseHTML("<html><body><div id='root'></div></body></html>");
 	const globals = globalThis as Record<string, unknown>;
@@ -24,7 +24,7 @@ async function withDialog(
 		if (url === "/api/settings/prompts") return Response.json({ prober: [], teacher: [], practice: [] });
 		throw new Error(`Unexpected request ${url}`);
 	};
-	for (const [key, value] of Object.entries({ React, window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, fetch: fetchStub })) {
+	for (const [key, value] of Object.entries({ React, self: globalThis, window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, fetch: fetchStub })) {
 		previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
 		Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 	}
@@ -37,8 +37,8 @@ async function withDialog(
 		await act(async () => { target.click(); });
 	};
 	try {
-		await act(async () => { root.render(<SettingsDialogBody initialSection="agent" onClose={() => {}} />); });
-		await run(host, click);
+		await act(async () => { root.render(<SettingsBody view="advanced" />); });
+		await run(host, click, async (view) => { await act(async () => { root.render(<SettingsBody view={view} />); }); });
 	} finally {
 		await act(async () => root.unmount());
 		for (const [key, descriptor] of previous) {
@@ -55,12 +55,12 @@ test("an unrelated save preserves the server's repaired, restricted file policy"
 	await withDialog({ settings: null, fileAccessError: warning }, (section, body) => {
 		assert.equal(section, "graph");
 		return Response.json({ settings: { version: 1, graph: body, agent: { fileAccess: { restricted: true, folders: [] } } } });
-	}, async (host, click) => {
+	}, async (host, click, go) => {
 		assert.equal(host.querySelector("[data-testid='file-access-config-error']")?.textContent, warning);
 		assert.equal(host.querySelector(restriction)?.getAttribute("aria-checked"), "true");
-		await click("[data-testid='settings-nav-graph']");
-		await click("[data-testid='toggle-extraction-enabled']");
-		await click("[data-testid='settings-nav-agent']");
+		await go("main");
+		await click("[data-testid='toggle-build-my-map-from-lessons']");
+		await go("advanced");
 		assert.equal(host.querySelector("[data-testid='file-access-config-error']"), null);
 		assert.equal(host.querySelector(restriction)?.getAttribute("aria-checked"), "true");
 	});
@@ -70,7 +70,7 @@ test("a successful agent repair clears the file-access diagnostic", async () => 
 	await withDialog({ settings: null, fileAccessError: warning }, (section, body) => {
 		assert.equal(section, "agent");
 		return Response.json({ settings: { version: 1, agent: body } });
-	}, async (host, click) => {
+	}, async (host, click, go) => {
 		assert.ok(host.querySelector("[data-testid='file-access-config-error']"));
 		await click(restriction);
 		assert.equal(host.querySelector("[data-testid='file-access-config-error']"), null);
@@ -85,10 +85,10 @@ test("an older unrelated response cannot restore stale file-access state", async
 		if (section === "graph") return new Promise<Response>((resolve) => { finishGraph = resolve; });
 		assert.equal(section, "agent");
 		return Response.json({ settings: { version: 1, agent: body } });
-	}, async (host, click) => {
-		await click("[data-testid='settings-nav-graph']");
-		await click("[data-testid='toggle-extraction-enabled']");
-		await click("[data-testid='settings-nav-agent']");
+	}, async (host, click, go) => {
+		await go("main");
+		await click("[data-testid='toggle-build-my-map-from-lessons']");
+		await go("advanced");
 		await click(restriction);
 		assert.equal(host.querySelector(restriction)?.getAttribute("aria-checked"), "false");
 		await act(async () => { finishGraph(Response.json({ settings: { version: 1, agent: previousAgent, graph: { enabled: false } }, fileAccessError: warning })); });
@@ -105,10 +105,10 @@ test("an agent edit cannot drop a fail-closed policy while an unrelated repair i
 		assert.equal(section, "agent");
 		agentWrite = body;
 		return Response.json({ settings: { version: 1, agent: body } });
-	}, async (host, click) => {
-		await click("[data-testid='settings-nav-graph']");
-		await click("[data-testid='toggle-extraction-enabled']");
-		await click("[data-testid='settings-nav-agent']");
+	}, async (host, click, go) => {
+		await go("main");
+		await click("[data-testid='toggle-build-my-map-from-lessons']");
+		await go("advanced");
 		await click("[aria-label='tool pdf']");
 		assert.deepEqual(agentWrite?.fileAccess, { restricted: true, folders: [] });
 		await act(async () => { finishGraph(Response.json({ settings: { version: 1, agent: { fileAccess: { restricted: true, folders: [] } }, graph: { enabled: false } } })); });
@@ -121,7 +121,7 @@ test("a later agent edit preserves a pending restriction change", async () => {
 	await withDialog({ settings: { version: 1, agent: { fileAccess: { restricted: false, folders: [] } } } }, (section, body) => {
 		assert.equal(section, "agent");
 		return new Promise<Response>((resolve) => requests.push({ body, finish: () => resolve(Response.json({ settings: { version: 1, agent: body } })) }));
-	}, async (host, click) => {
+	}, async (host, click, go) => {
 		await click(restriction);
 		await click("[aria-label='tool pdf']");
 		assert.equal(requests.length, 1);
@@ -139,7 +139,7 @@ test("a queued agent edit respects an explicit repair that turns restriction off
 	await withDialog({ settings: null, fileAccessError: warning }, (section, body) => {
 		assert.equal(section, "agent");
 		return new Promise<Response>((resolve) => requests.push({ body, finish: () => resolve(Response.json({ settings: { version: 1, agent: body } })) }));
-	}, async (host, click) => {
+	}, async (host, click, go) => {
 		await click(restriction);
 		await click("[aria-label='tool pdf']");
 		assert.equal(requests.length, 1);
@@ -157,7 +157,7 @@ test("a queued folder addition is rebased after a pending removal", async () => 
 	await withDialog({ settings: { version: 1, agent: { fileAccess: { restricted: true, folders: ["~/Study"] } } } }, (section, body) => {
 		assert.equal(section, "agent");
 		return new Promise<Response>((resolve) => requests.push({ body, finish: () => resolve(Response.json({ settings: { version: 1, agent: body } })) }));
-	}, async (host, click) => {
+	}, async (host, click, go) => {
 		await click("[data-testid='file-access-remove']");
 		const input = host.querySelector<HTMLInputElement>("[data-testid='file-access-add']")!;
 		const key = Object.keys(input).find((name) => name.startsWith("__reactProps$"));

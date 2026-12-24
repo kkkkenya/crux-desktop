@@ -48,9 +48,9 @@ export function FilesChip() {
 					data-testid="files-chip"
 					aria-haspopup="dialog"
 					onClick={(e) => { blurAfterPointerClick(e); setOpen(true); }}
-					className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+					className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-muted-foreground transition-colors hover:border-border hover:text-foreground"
 				>
-					<FilesIcon className="size-3.5 text-primary" aria-hidden />
+					<FilesIcon className="size-3.5 text-wall" aria-hidden />
 					{/* the icon alone on narrow windows, so the session title keeps its room */}
 					<span className="sr-only xl:not-sr-only">Files</span>
 				</button>
@@ -182,7 +182,7 @@ export function FilesDialog({ bridge, onClose }: { bridge: CruxBridge; onClose: 
 									{units.map((u) => (
 										<button key={u.code} type="button" title={u.title} aria-pressed={unit === u.code} onClick={() => setUnit(u.code)}
 											className={cn("cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors",
-												unit === u.code ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}>
+												unit === u.code ? "border-wall bg-wall/20 text-foreground" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}>
 											{u.code}
 										</button>
 									))}
@@ -195,13 +195,13 @@ export function FilesDialog({ bridge, onClose }: { bridge: CruxBridge; onClose: 
 							) : (
 								<>
 									<section aria-labelledby="files-solutions">
-										<h3 id="files-solutions" className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Marking schemes and solutions</h3>
+										<h3 id="files-solutions" className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Marking schemes and solutions</h3>
 										{solutions.length ? (
-											<ul>{solutions.map((f) => row(f.path, f.name, <FileCheck2Icon className="size-4 shrink-0 text-primary" aria-hidden />, () => void openSaved(f), "Open", "files-solution"))}</ul>
+											<ul>{solutions.map((f) => row(f.path, f.name, <FileCheck2Icon className="size-4 shrink-0 text-wall" aria-hidden />, () => void openSaved(f), "Open", "files-solution"))}</ul>
 										) : <p className="text-sm text-muted-foreground">None for {unit} yet. Ask the tutor for a marking scheme and it is saved here.</p>}
 									</section>
 									<section aria-labelledby="files-saved">
-										<h3 id="files-saved" className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">On this computer</h3>
+										<h3 id="files-saved" className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">On this computer</h3>
 										{saved.length ? (
 											<ul>{saved.map((f) => row(f.path, f.name, <FileTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />, () => void openSaved(f), "Open", "files-saved"))}</ul>
 										) : <p className="text-sm text-muted-foreground">No {unit} files saved yet.</p>}
@@ -210,7 +210,7 @@ export function FilesDialog({ bridge, onClose }: { bridge: CruxBridge; onClose: 
 										<p className="text-xs text-muted-foreground"><BrailleSpinner label="Checking the Hub" /> Checking the Hub…</p>
 									) : later.length > 0 && (
 										<section aria-labelledby="files-hub">
-											<h3 id="files-hub" className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">On the Hub (downloads once)</h3>
+											<h3 id="files-hub" className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">On the Hub (downloads once)</h3>
 											<ul>{later.map((f) => row(f.id, f.name, <FileTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />, () => void openHub(f), "Open", "files-hub"))}</ul>
 										</section>
 									)}

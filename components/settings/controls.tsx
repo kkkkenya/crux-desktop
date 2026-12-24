@@ -1,7 +1,7 @@
 "use client";
 /**
  * Thin settings primitives (settings-app wave): the control kit the
- * settings dialog needs. Sections → groups → rows; everything SSRs clean
+ * settings pages need: cards of rows, and the controls in them; everything SSRs clean
  * (render tests pin the sections' markup).
  *
  * The dependency graying (owner, 2026-09-20) follows the graph viewer's
@@ -12,45 +12,63 @@
 import { useState, type ComponentPropsWithRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** A section block: pronounced mono heading + content. */
-export function SettingsSection({
-	title,
+/** One card of settings: a title and its rows. */
+export function SettingsGroup({
+	label,
 	hint,
 	children,
 	testid,
 }: {
-	title: string;
-	/** One quiet line under the header — only where it earns its place. */
-	hint?: string;
+	label: string;
+	hint?: ReactNode;
 	children: React.ReactNode;
 	testid?: string;
 }) {
 	return (
-		<section data-testid={testid} className="px-6 py-5">
-			<h2 className="text-sm uppercase tracking-widest text-foreground">{title}</h2>
-			{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-			<div className="mt-4 flex flex-col gap-3">{children}</div>
+		<section data-testid={testid} className="crux-card p-5">
+			<h2 className="text-lg font-bold">{label}</h2>
+			{hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
+			<div className="mt-3 flex flex-col gap-2.5">{children}</div>
 		</section>
 	);
 }
 
-/** A labeled sub-group inside a section (owner, 2026-09-20: clear
- *  separation — Models / Tools / Prompts read as three blocks). */
-export function SettingsGroup({
-	label,
-	children,
-	testid,
-}: {
+/** Pick exactly one. Tab reaches the chosen option; the arrow keys move the choice. */
+export function RadioGroup<T extends string>({ label, value, options, onChange, testid, className, optionClass, optionTestid, render }: {
 	label: string;
-	children: React.ReactNode;
+	value: T;
+	options: readonly (readonly [T, string])[];
+	onChange: (next: T) => void;
 	testid?: string;
+	className?: string;
+	optionClass: (on: boolean) => string;
+	optionTestid?: (id: T) => string;
+	render?: (id: T, label: string) => ReactNode;
 }) {
+	const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+		const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+		if (!step) return;
+		event.preventDefault();
+		const next = (options.findIndex(([id]) => id === value) + step + options.length) % options.length;
+		onChange(options[next]![0]);
+		event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+	};
 	return (
-		<div data-testid={testid} className="mt-5 border-t border-border/60 pt-4 first:mt-0 first:border-t-0 first:pt-0">
-			<p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">{label}</p>
-			<div className="flex flex-col gap-2">{children}</div>
+		<div role="radiogroup" aria-label={label} data-testid={testid} className={className} onKeyDown={onKeyDown}>
+			{options.map(([id, text]) => (
+				<button key={id} type="button" role="radio" aria-checked={id === value} tabIndex={id === value ? 0 : -1} data-testid={optionTestid?.(id)}
+					onClick={() => onChange(id)} className={optionClass(id === value)}>
+					{render ? render(id, text) : text}
+				</button>
+			))}
 		</div>
 	);
+}
+
+/** RadioGroup as one joined bar. */
+export function Segmented<T extends string>(props: Omit<Parameters<typeof RadioGroup<T>>[0], "className" | "optionClass" | "render">) {
+	return <RadioGroup {...props} className="flex shrink-0 rounded-xl bg-muted p-1"
+		optionClass={(on) => cn("crux-focus h-8 cursor-pointer rounded-lg px-3 text-sm font-semibold transition-colors", on ? "bg-card text-foreground shadow-sm dark:bg-white/12" : "text-muted-foreground hover:text-foreground")} />;
 }
 
 /** One label + one control. Label left (with optional muted hint), control
@@ -74,7 +92,7 @@ export function SettingsRow({
 		<div data-testid={testid} className={cn("flex items-center justify-between gap-4 py-1", dimmed && "opacity-40")}>
 			<span className="min-w-0">
 				<span className="block font-prose text-(length:--lh-prose-size)">{label}</span>
-				{hint && <span className="block text-xs text-muted-foreground/70">{hint}</span>}
+				{hint && <span className="block text-sm text-muted-foreground">{hint}</span>}
 			</span>
 			{children}
 		</div>
@@ -95,8 +113,8 @@ export function SettingsMenuTrigger({
 		{...props}
 		disabled={disabled}
 		className={cn(
-			"flex h-7 items-center gap-1 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground transition-colors",
-			disabled || unavailable ? "cursor-not-allowed" : "hover:border-muted-foreground/50",
+			"crux-focus flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground transition-colors",
+			disabled || unavailable ? "cursor-not-allowed" : "cursor-pointer hover:bg-accent",
 			className,
 		)}
 	>
@@ -137,11 +155,11 @@ export function Toggle({
 			data-testid={`toggle-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
 			onClick={() => onChange(!checked)}
 			className={cn(
-				"relative h-4.5 w-8 shrink-0 rounded-full border border-border transition-colors",
-				// Owner (2026-09-20): on is a gray track with a WHITE disc (a full-white
-				// track was too loud); off stays the muted track.
-				checked ? "bg-muted-foreground" : "bg-muted",
-				disabled && "cursor-not-allowed",
+				"crux-focus relative shrink-0 rounded-full transition-colors",
+				discIcon ? "h-4.5 w-8 border border-border" : "h-7 w-12",
+				// On is the wallpaper's own colour, off is grey; the figure cards' small icon switch stays neutral.
+				checked ? (discIcon ? "bg-muted-foreground" : "bg-wall") : (discIcon ? "bg-muted" : "bg-muted-foreground/60"),
+				disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
 			)}
 		>
 			{discIcon ? (
@@ -158,10 +176,10 @@ export function Toggle({
 			) : (
 				<span
 					className={cn(
-						"absolute left-0 top-0.5 size-3 rounded-full transition-transform",
+						"absolute left-0.5 top-0.5 size-6 rounded-full bg-white shadow-sm transition-transform",
 						// 2px inset from each inner edge, both states (owner round: the on
 						// disc used to touch the pill's right edge).
-						checked ? "translate-x-4 bg-foreground" : "translate-x-0.5 bg-muted-foreground",
+						checked ? "translate-x-5" : "translate-x-0",
 					)}
 				/>
 			)}
@@ -193,7 +211,7 @@ export function ThinSelect({
 			disabled={disabled}
 			onChange={(e) => onChange(e.target.value)}
 			className={cn(
-				"h-7 rounded-sm border border-border bg-background px-1.5 font-ui text-xs text-foreground outline-none",
+				"crux-focus h-10 cursor-pointer rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground",
 				disabled && "cursor-not-allowed",
 			)}
 		>
@@ -252,7 +270,7 @@ export function CommitInput({
 					e.currentTarget.blur();
 				}
 			}}
-			className="h-7 w-40 rounded-sm border border-border bg-background px-2 font-ui text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+			className="crux-focus h-10 w-36 rounded-xl border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground"
 		/>
 	);
 }

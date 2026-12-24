@@ -26,7 +26,7 @@ import {
 	type KeyAction,
 	type KeyScope,
 } from "@/src/core";
-import { SettingsRow } from "./controls.tsx";
+import { SettingsGroup, SettingsRow } from "./controls.tsx";
 
 const SCOPES: { scope: KeyScope; label: string }[] = [
 	{ scope: "global", label: "Global" },
@@ -100,9 +100,7 @@ export function KeyboardSection() {
 				const actions = KEYBOARD_ACTIONS.filter((a) => a.scope === scope);
 				if (!actions.length) return null;
 				return (
-					<div key={scope} data-testid={`kbd-scope-${scope}`}>
-						<p className="mb-1 text-xs uppercase tracking-widest text-muted-foreground/70">{label}</p>
-						<div className="flex flex-col gap-2">
+					<SettingsGroup key={scope} label={label} testid={`kbd-scope-${scope}`}>
 							{actions.map((def) => {
 								const effective = overrides[def.id] ?? def.binding;
 								return (
@@ -113,14 +111,14 @@ export function KeyboardSection() {
 										testid={`kbd-row-${def.id}`}
 									>
 										<span className="flex items-center gap-2">
-											<kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-ui text-xs">
+											<kbd className="rounded-lg border border-border bg-muted px-2 py-0.5 font-ui text-sm">
 												{rebinding === def.id ? "Press keys…" : formatBinding(effective)}
 											</kbd>
 											{def.displayOnly ? null : rebinding === def.id ? (
 												<button
 													type="button"
 													onClick={() => setRebinding(null)}
-													className="text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+													className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
 												>
 													Cancel
 												</button>
@@ -130,7 +128,7 @@ export function KeyboardSection() {
 														type="button"
 														onClick={() => setRebinding(def.id)}
 														data-testid={`kbd-rebind-${def.id}`}
-														className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+														className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
 													>
 														Rebind
 													</button>
@@ -139,7 +137,7 @@ export function KeyboardSection() {
 															type="button"
 															onClick={() => resetOne(def.id)}
 															data-testid={`kbd-reset-${def.id}`}
-															className="text-xs text-muted-foreground/70 underline-offset-2 hover:text-foreground hover:underline"
+															className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
 														>
 															Reset
 														</button>
@@ -150,17 +148,16 @@ export function KeyboardSection() {
 									</SettingsRow>
 								);
 							})}
-						</div>
-					</div>
+					</SettingsGroup>
 				);
 			})}
 			<div className="mt-1 flex items-center justify-between">
-				<span className="text-xs text-muted-foreground/70">Stored on this device (lh:keymap) — overrides only.</span>
+				<span className="text-sm text-muted-foreground">Changes are saved on this laptop.</span>
 				<button
 					type="button"
 					onClick={resetAll}
 					data-testid="kbd-reset-all"
-					className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+					className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
 				>
 					Reset all to defaults
 				</button>

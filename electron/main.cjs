@@ -32,8 +32,10 @@ const { createSubscriptions, loadSubscriptionSDK } = require("./subscriptions.cj
 const { attachSubscriptionChild, subscriptionControl } = require("./subscription-ipc.cjs");
 const { desktopAPIHeaders, externalAllowed } = require("./desktop-api.cjs");
 const { waitUntilUp, afterFailedStart, runShell } = require("./server-ready.cjs");
+const { ownPort } = require("./own-port.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { createCruxHub, cruxControl, attachCruxChild } = require("./crux-hub.cjs");
+const { chromeColors, readLook, writeLook } = require("./crux-chrome.cjs");
 const { activePatch, cleanOld, disablePatch } = require("./crux-patch.cjs");
 const desk = require("./hub-desk.cjs");
 const { createRemoteSwitch, createPhones, createRemoteServer, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX: REMOTE_PREFIX } = require("./crux-remote.cjs");
@@ -275,10 +277,13 @@ function startServer(port) {
 	});
 }
 
+const lookFile = () => path.join(app.getPath("userData"), "crux-look.json");
+
 // What the student sees while the server starts slowly (the first start after an update can take a minute or more).
 function showStarting() {
-	const page = `<!doctype html><meta charset="utf-8"><title>${DISPLAY_NAME}</title><body style="margin:0;height:100vh;display:grid;place-content:center;gap:8px;text-align:center;background:#120e0c;color:#eeeff1;font:16px Segoe UI,system-ui,sans-serif"><div role="status">Starting ${DISPLAY_NAME}</div><div style="font-size:13px;color:#b9aea3">The first start after an update can take a minute or two.</div></body>`;
-	const win = new BrowserWindow({ width: 420, height: 180, resizable: false, maximizable: false, title: DISPLAY_NAME, backgroundColor: "#120e0c", autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+	const { color, symbolColor } = chromeColors(readLook(lookFile()));
+	const page = `<!doctype html><meta charset="utf-8"><title>${DISPLAY_NAME}</title><body style="margin:0;height:100vh;display:grid;place-content:center;gap:8px;text-align:center;background:${color};color:${symbolColor};font:16px Segoe UI,system-ui,sans-serif"><div role="status">Starting ${DISPLAY_NAME}</div><div style="font-size:13px;opacity:.75">The first start after an update can take a minute or two.</div></body>`;
+	const win = new BrowserWindow({ width: 420, height: 180, resizable: false, maximizable: false, title: DISPLAY_NAME, backgroundColor: color, autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
 	void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
 	return win;
 }
@@ -334,7 +339,7 @@ function createWindow(url) {
 				// height. Do not force the zoom-invariant native overlay to match
 				// the renderer's 60 CSS px bar: zooming out would cover its border.
 				// The renderer reserves the actual width via env(titlebar-area-*).
-				titleBarOverlay: { color: "#120e0c", symbolColor: "#eeeff1" },
+				titleBarOverlay: chromeColors(readLook(lookFile())),
 				// Keep the custom bar alone; Alt reveals the native menu.
 				autoHideMenuBar: true,
 			}),
@@ -352,7 +357,7 @@ function createWindow(url) {
 		// The app background (#141414) fills the lag instead. `show: false` +
 		// ready-to-show is the same treatment for first paint: the window
 		// appears only once the page has actually rendered.
-		backgroundColor: "#120e0c",
+		backgroundColor: chromeColors(readLook(lookFile())).color,
 		show: false,
 		// Narrow-window behavior (owner, 2026-09-17): 640px is the floor —
 		// below it even a wrapped chrome row gets cramped and the chat header
@@ -712,7 +717,7 @@ async function main() {
 	// (guards, menu, single instance).
 	const devUrl = process.env.LH_DEV_URL;
 	let slowStart, starting;
-	const url = devUrl ?? `http://127.0.0.1:${await freePort()}`;
+	const url = devUrl ?? `http://127.0.0.1:${await ownPort(app.getPath("userData"))}`;
 	if (!devUrl) {
 		desktopAPISecret = randomBytes(32).toString("hex");
 		const ownedOrigin = new URL(url).origin;
@@ -940,6 +945,15 @@ async function main() {
 	// The renderer's first paint can race did-finish-load — it asks for
 	// the current factor itself (mirrors "lh:zoom" pushes).
 	ipcMain.handle("lh:zoom:get", (event) => BrowserWindow.fromWebContents(event.sender)?.webContents.getZoomFactor() ?? 1);
+	// The app's light or dark look: the native title bar buttons follow it, and the next start opens in it.
+	ipcMain.on("lh:look", (event, dark) => {
+		const win = BrowserWindow.fromWebContents(event.sender);
+		if (typeof dark !== "boolean" || !trustedAppWindows.has(win) || !trustedSender(event, new URL(url).origin, BrowserWindow)) return;
+		writeLook(lookFile(), dark);
+		const colors = chromeColors(dark);
+		win.setBackgroundColor(colors.color);
+		if (process.platform !== "darwin") win.setTitleBarOverlay(colors);
+	});
 	ipcMain.on("lh:expand-window", (event) => {
 		const win = BrowserWindow.fromWebContents(event.sender);
 		if (!win) return;

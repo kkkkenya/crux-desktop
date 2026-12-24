@@ -154,9 +154,9 @@ export const ReasoningTrigger = memo(
       <CollapsibleTrigger
         className={cn(
           /* The heading register (owner round 4, 2026-10-05): the small
-             mono caps of the card eyebrows — matching YOUR THINKING, whose
+             mono caps of the card eyebrows — matching Your thinking, whose
              rail offsets it by exactly the one-character difference. */
-          "flex w-full items-center gap-2 text-muted-foreground text-xs font-medium uppercase tracking-wide transition-colors hover:text-foreground",
+          "flex w-full items-center gap-2 text-muted-foreground text-xs font-semibold first-letter:uppercase transition-colors hover:text-foreground",
           className
         )}
         {...props}

@@ -51,15 +51,15 @@ export function PdfBriefCard({ output, showNotice = true }: { output: unknown; s
 	const consultedList = result.pagesConsulted ?? [];
 	return (
 		<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="pdf-brief-card">
-			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="mb-1 flex items-center gap-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 				PDF brief
-				{failed && <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>}
+				{failed && <span className="rounded bg-bad/15 px-1.5 py-0.5 text-bad">failed</span>}
 			</div>
 			<div className="text-sm [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
 				<MessageResponse>{result.brief}</MessageResponse>
 			</div>
 			{!failed && showNotice && result.notice && (
-				<p role="note" data-testid="pdf-notice" className="mt-3 border-t pt-2 text-xs text-amber-600 dark:text-amber-400">
+				<p role="note" data-testid="pdf-notice" className="mt-3 border-t pt-2 text-xs text-warn">
 					{result.notice}
 				</p>
 			)}
@@ -93,16 +93,16 @@ export function ResearchBriefCard({ output }: { output: unknown }) {
 	const failed = result.brief.startsWith("Research failed");
 	return (
 		<div className="rounded-xl border bg-card p-4 text-card-foreground" data-testid="research-brief-card">
-			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<div className="mb-1 flex items-center gap-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 				Research brief
-				{failed && <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>}
+				{failed && <span className="rounded bg-bad/15 px-1.5 py-0.5 text-bad">failed</span>}
 			</div>
 			<div className="text-sm [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
 				<MessageResponse>{result.brief}</MessageResponse>
 			</div>
 			{result.sources.length > 0 && (
 				<div className="mt-3 border-t pt-2">
-					<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Sources</div>
+					<div className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Sources</div>
 					<ul className="flex flex-col gap-0.5 text-xs">
 						{result.sources.map((s) => (
 							<li key={s.url} className="truncate">
@@ -110,7 +110,7 @@ export function ResearchBriefCard({ output }: { output: unknown }) {
 									href={s.url}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="text-primary underline-offset-2 hover:underline"
+									className="text-link underline-offset-2 hover:underline"
 								>
 									{s.title}
 								</a>

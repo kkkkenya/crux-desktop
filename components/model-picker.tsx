@@ -21,6 +21,13 @@ export function catalogLimits(catalog: Pick<ModelCatalogResponse, "models">): Ma
 	return new Map(catalog.models.flatMap((m) => m.contextWindow === null ? [] : [[`${m.provider}:${m.id}`, m.contextWindow] as const]));
 }
 
+/** What the two buttons say. Nothing chosen and no account (or still loading): no buttons, because the Connect button
+ *  beside them already says what is missing. A thinking level only means something once a model is chosen. */
+export function pickerLabels({ hasAccount, model, level }: { hasAccount: boolean | undefined; model: string | undefined; level: string | undefined }): { model: string; level: string | null } | null {
+	if (model) return { model, level: level ?? null };
+	return hasAccount ? { model: "Choose a model", level: null } : null;
+}
+
 /**
  * THE CONVERSATION MODEL CONTROL — dual-bound (owner, per-session models,
  * 2026-09-28). WITH a chatId (the in-session stats bar): the pills bind
@@ -40,6 +47,7 @@ export function catalogLimits(catalog: Pick<ModelCatalogResponse, "models">): Ma
 export function ModelControl({ chatId, onModelChange }: { chatId?: string; onModelChange?: (model: string | undefined) => void }) {
 	const { catalog, refresh } = useModelCatalog();
 	const [models, setModels] = useState<ModelsSettings | undefined>();
+	const [modelsRead, setModelsRead] = useState(false); // until then "no model chosen" is not known
 	// A successful read with no settings is a legacy session; undefined
 	// means no session record is known yet, not permission to inherit Strong.
 	const [session, setSession] = useState<{ settings?: ChatSettings }>();
@@ -65,7 +73,7 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 		}
 		fetch("/api/settings")
 			.then((r) => r.json() as Promise<{ settings: { models?: ModelsSettings } | null }>)
-			.then((body) => setModels(body.settings?.models ?? undefined))
+			.then((body) => { setModels(body.settings?.models ?? undefined); setModelsRead(true); })
 			.catch(() => {
 				/* the record fetch failing leaves the control read-only
 				   ("—" triggers, closed menus) — same posture as a
@@ -272,8 +280,14 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 		if (kind === "model") refresh();
 	};
 
+	const labels = pickerLabels({
+		hasAccount: modelsRead && (!chatId || session !== undefined) && catalog ? catalog.providers.some((p) => p.keyPresent) : undefined,
+		model: effectiveId ? prettyModel(effectiveId) : undefined,
+		level: effectiveLevel === undefined ? undefined : (THINKING_LABEL[effectiveLevel] ?? effectiveLevel),
+	});
 	return (
 		<div ref={containerRef} className="relative flex items-center gap-1.5" data-testid="model-control">
+			{labels && <>
 			<Hint
 				label={effectiveId ? `${effectiveProvider ? `${effectiveProvider}:` : ""}${effectiveId}` : "Model selector"}
 				action="open-model-picker"
@@ -290,11 +304,11 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 				// graph no longer bleeds through these pills.
 				className="flex items-center gap-1.5 rounded-full border bg-card/85 px-2.5 py-1 shadow-lg backdrop-blur transition-colors hover:border-border hover:bg-muted"
 			>
-				<span className="text-card-foreground">{effectiveId ? prettyModel(effectiveId) : "—"}</span>
+				<span className="text-card-foreground">{labels.model}</span>
 				<span aria-hidden className="text-xs text-muted-foreground">▾</span>
 			</button>
 			</Hint>
-			<Hint
+			{labels.level !== null && <Hint
 				// "Thinking" + its real shortcut via the registry (owner interlude
 				// 2026-09-25): ⇧⇥ cycles the level, so "Thinking (⇧⇥)" —
 				// rebind-live like every Hint suffix.
@@ -321,11 +335,12 @@ export function ModelControl({ chatId, onModelChange }: { chatId?: string; onMod
 				{/* Just the level — the button reads like the model button reads
 				   the model name (owner, stats-control round 1). */}
 				<span className="text-card-foreground">
-					{effectiveLevel === undefined ? "—" : (THINKING_LABEL[effectiveLevel] ?? effectiveLevel)}
+					{labels.level}
 				</span>
 				<span aria-hidden className="text-xs text-muted-foreground">▾</span>
 			</button>
-			</Hint>
+			</Hint>}
+			</>}
 
 			{/* The shared dropdown body (extracted 2026-09-20): the agent
 			    settings' slot selects and the setup dialog use the exact same

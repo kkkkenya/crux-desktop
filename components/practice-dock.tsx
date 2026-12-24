@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { PathInput } from "@/components/path-input";
+import { askedText } from "@/lib/mechanics/question-figure";
+import { useOnLeave } from "@/components/unsent";
 import { cn } from "@/lib/utils";
 import { parseCases } from "@/lib/code/cases";
 import { setHiddenCases } from "@/lib/code/code-bus";
@@ -44,6 +46,9 @@ export interface PracticeDockProps {
 	onExpand: () => void;
 	/** text — POST {type:"thinking"} (one lane; the register is read from the text). */
 	onSubmit: (text: string) => void;
+	/** What was typed before another page was opened, and where to keep it when that happens. */
+	initialThinking?: string;
+	onLeave?: (thinking: string) => void;
 	/** Escape in the thinking field stops dictation (threaded from the page). */
 	onEscape?: () => void;
 	/** Compaction is running for this chat (owner round 14): the thinking
@@ -53,8 +58,8 @@ export interface PracticeDockProps {
 	compactionRunning?: boolean;
 }
 
-export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmit, onEscape, compactionRunning = false }: PracticeDockProps) {
-	const [thinking, setThinking] = useState("");
+export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmit, initialThinking = "", onLeave, onEscape, compactionRunning = false }: PracticeDockProps) {
+	const [thinking, setThinking] = useState(initialThinking);
 	// A coding problem's hidden cases wait for Submit in the Code panel (the learner never sees them).
 	const hiddenSource = input.hiddenCases;
 	useEffect(() => {
@@ -74,7 +79,8 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.
-	const thinkingRef = useRef("");
+	const thinkingRef = useRef(initialThinking);
+	useOnLeave(() => onLeave?.(thinkingRef.current));
 
 	useDictationTarget(
 		useCallback(
@@ -107,10 +113,10 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 	const thinkingField = (
 		<div
 			data-testid="practice-thinking-field"
-			className="m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
+			className="m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-wall/50"
 		>
-			<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				YOUR THINKING
+			<div className="px-2.5 pt-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
+				Your thinking
 			</div>
 			<PathInput
 				value={thinking}
@@ -182,9 +188,9 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 	   40vh cut long problems short); the worksheet takes the whole pane. */
 	const statement = (className: string) => (
 		<div data-dock-scroll-area="" className={cn("overflow-y-auto px-4 pt-3 pb-2", className)}>
-			<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Problem</div>
+			<div className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Problem</div>
 			<div className="lh-prose text-[15px]">
-				<ToolContentResponse>{input.statement}</ToolContentResponse>
+				<ToolContentResponse>{askedText(input.statement)}</ToolContentResponse>
 			</div>
 		</div>
 	);
@@ -194,7 +200,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 		const worksheet = (
 			<div data-testid="worksheet-full" data-problem={problemCallId} className="fixed inset-0 z-50 flex flex-col bg-background">
 				<div className="flex items-center justify-between border-b px-4 py-2">
-					<div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Worksheet</div>
+					<div className="text-xs font-semibold first-letter:uppercase text-muted-foreground">Worksheet</div>
 					<Button
 						type="button"
 						variant="ghost"
@@ -216,7 +222,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 						data-testid="worksheet-reference"
 						className="overflow-y-auto border-t p-4 md:border-t-0 md:border-l"
 					>
-						<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Reference</div>
+						<div className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Reference</div>
 						<div className="lh-prose text-[15px]">
 							<ToolContentResponse>{input.reference}</ToolContentResponse>
 						</div>

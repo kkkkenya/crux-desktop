@@ -149,6 +149,7 @@ contextBridge.exposeInMainWorld("lh", {
 			return () => ipcRenderer.removeListener("lh:remote:progress", listener);
 		},
 	},
+	setLook: (dark) => ipcRenderer.send("lh:look", dark === true),
 	expandWindow: () => ipcRenderer.send("lh:expand-window"),
 	onZoom: (cb) => {
 		const listener = (_event, factor) => cb(factor);

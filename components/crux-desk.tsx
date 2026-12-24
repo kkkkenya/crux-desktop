@@ -130,7 +130,7 @@ export function DeskDialog({ onClose }: { onClose: () => void }) {
 						<nav className="mt-3 flex flex-wrap gap-1 text-xs" aria-label="Desk">
 							{([["drop", "Drop files"], ["queue", `Dumper${st?.problems.length ? ` (${st.problems.length} failed)` : ""}`], ["sort", `To sort${hub?.queue.length ? ` (${hub.queue.length})` : ""}`], ["students", "From students"]] as const).map(([id, label]) => (
 								<button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} data-testid={`desk-tab-${id}`}
-									className="cursor-pointer rounded-md border border-border px-2.5 py-1 aria-pressed:border-primary aria-pressed:bg-primary/10">{label}</button>
+									className="cursor-pointer rounded-md border border-border px-2.5 py-1 aria-pressed:border-wall aria-pressed:bg-wall/10">{label}</button>
 							))}
 						</nav>
 					</div>

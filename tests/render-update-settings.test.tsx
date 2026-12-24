@@ -11,11 +11,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { UpdateSettings, updateStatusText, MANUAL_UPDATE_HINT, AUTO_UPDATE_HINT, type UpdateState } from "../components/settings/update-settings.tsx";
 import UpdateBanner from "../components/update-banner.tsx";
-import { SettingsDialogBody, SettingsDialogProvider } from "../components/settings/settings-dialog.tsx";
+import { SettingsBody, SettingsProvider } from "../components/settings/settings-page.tsx";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import nextConfig from "../next.config.ts";
 
 const dom = parseHTML("<html><body></body></html>");
-Object.assign(globalThis, { window: dom.window, document: dom.document, CustomEvent: dom.window.CustomEvent });
+Object.assign(globalThis, { self: globalThis, window: dom.window, document: dom.document, CustomEvent: dom.window.CustomEvent });
 const originalFetch = globalThis.fetch;
 const roots: { root: Root; host: HTMLElement }[] = [];
 const state = (over: Partial<UpdateState> = {}): UpdateState => ({ status: "idle", version: null, revision: 0, ...over });
@@ -55,6 +56,21 @@ async function mount(element: React.ReactElement) {
 	const root = createRoot(host); roots.push({ root, host });
 	await act(async () => { root.render(element); });
 	return host;
+}
+
+/** Another settings page, in the same mounted screen. */
+async function go(host: HTMLElement, view: "main" | "advanced") {
+	const mounted = roots.find((entry) => entry.host === host)!;
+	await act(async () => { mounted.root.render(<SettingsBody view={view} />); });
+}
+async function setProvider(host: HTMLElement, value: string) {
+	await go(host, "advanced");
+	const select = q(host, "dictation-provider") as HTMLSelectElement;
+	await act(async () => {
+		Object.defineProperty(select, "value", { configurable: true, writable: true, value });
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+	await go(host, "main");
 }
 
 async function click(element: HTMLElement | null) {
@@ -240,12 +256,8 @@ describe("Settings integration", () => {
 					resolve(Response.json({ settings: saved }));
 				} }));
 			};
-			const host = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
-			const select = q(host, "dictation-provider") as HTMLSelectElement;
-			const editProvider = () => act(async () => {
-				Object.defineProperty(select, "value", { configurable: true, writable: true, value: "openai" });
-				select.dispatchEvent(new window.Event("change", { bubbles: true }));
-			});
+			const host = await mount(<SettingsBody view="main" />);
+			const editProvider = () => setProvider(host, "openai");
 			const editUpdates = () => click(q(host, "toggle-auto-update"));
 			if (first === "provider") { await editProvider(); await editUpdates(); }
 			else { await editUpdates(); await editProvider(); }
@@ -273,12 +285,8 @@ describe("Settings integration", () => {
 				resolve(ok ? Response.json({ settings: saved }) : Response.json({ error: "save failed" }, { status: 500 }));
 			} }));
 		};
-		const host = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
-		const select = q(host, "dictation-provider") as HTMLSelectElement;
-		await act(async () => {
-			Object.defineProperty(select, "value", { configurable: true, writable: true, value: "openai" });
-			select.dispatchEvent(new window.Event("change", { bubbles: true }));
-		});
+		const host = await mount(<SettingsBody view="main" />);
+		await setProvider(host, "openai");
 		await click(q(host, "toggle-auto-update"));
 		assert.equal(requests.length, 1);
 		await act(async () => { requests[0]!.finish(false); });
@@ -297,7 +305,7 @@ describe("Settings integration", () => {
 			const body = JSON.parse(String(init.body)) as Record<string, unknown>;
 			return new Promise<Response>((resolve) => requests.push({ body, finish: () => resolve(Response.json({ settings: { version: 1, general: body } })) }));
 		};
-		const host = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
+		const host = await mount(<SettingsBody view="main" />);
 		await click(q(host, "toggle-auto-update"));
 		await click(q(host, "toggle-auto-update"));
 		assert.equal(requests.length, 1);
@@ -307,35 +315,28 @@ describe("Settings integration", () => {
 		await act(async () => { requests[1]!.finish(); });
 	});
 
-	it("waits for a closed dialog's pending General writes before reopening", async () => {
+	it("waits for a closed page's pending General writes before reopening", async () => {
 		bridge();
-		let reads = 0;
 		let saved = { version: 1, general: { autoUpdate: true } as Record<string, unknown> };
 		const requests: { body: Record<string, unknown>; finish: () => void }[] = [];
 		globalThis.fetch = async (_input, init) => {
-			if (init?.method !== "PUT") { reads++; return Response.json({ settings: saved }); }
+			if (init?.method !== "PUT") return Response.json({ settings: saved });
 			const body = JSON.parse(String(init.body)) as Record<string, unknown>;
 			return new Promise<Response>((resolve) => requests.push({ body, finish: () => {
 				saved = { ...saved, general: body };
 				resolve(Response.json({ settings: saved }));
 			} }));
 		};
-		const host = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
-		const select = q(host, "dictation-provider") as HTMLSelectElement;
-		await act(async () => {
-			Object.defineProperty(select, "value", { configurable: true, writable: true, value: "openai" });
-			select.dispatchEvent(new window.Event("change", { bubbles: true }));
-		});
+		const host = await mount(<SettingsBody view="main" />);
+		await setProvider(host, "openai");
 		await click(q(host, "toggle-auto-update"));
 		const old = roots.pop()!;
 		await act(async () => { old.root.unmount(); }); old.host.remove();
-		const reopened = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
-		assert.equal(reads, 1, "the reopened dialog must not read a stale record");
-		assert.match(reopened.textContent ?? "", /Loading settings/);
+		const reopened = await mount(<SettingsBody view="main" />);
+		assert.match(reopened.textContent ?? "", /Loading settings/, "the reopened page must not show a stale record");
 		await act(async () => { requests[0]!.finish(); });
-		assert.equal(reads, 1);
+		assert.match(reopened.textContent ?? "", /Loading settings/, "one write is still queued");
 		await act(async () => { requests[1]!.finish(); });
-		assert.equal(reads, 2);
 		assert.equal(q(reopened, "toggle-auto-update")!.getAttribute("aria-checked"), "false");
 		await click(q(reopened, "toggle-auto-update"));
 		assert.deepEqual(requests[2]!.body, { autoUpdate: true, dictationProvider: "openai" });
@@ -354,22 +355,16 @@ describe("Settings integration", () => {
 			const snapshot = structuredClone(saved);
 			return new Promise<Response>((resolve) => requests.push({ section, body, finish: () => resolve(Response.json({ settings: snapshot })) }));
 		};
-		const host = await mount(<SettingsDialogBody initialSection="graph" onClose={() => {}} />);
-		await click(q(host, "toggle-extraction-enabled"));
-		await click(q(host, "settings-nav-general"));
-		const select = q(host, "dictation-provider") as HTMLSelectElement;
-		await act(async () => {
-			Object.defineProperty(select, "value", { configurable: true, writable: true, value: "openai" });
-			select.dispatchEvent(new window.Event("change", { bubbles: true }));
-		});
+		const host = await mount(<SettingsBody view="main" />);
+		await click(q(host, "toggle-build-my-map-from-lessons"));
+		await setProvider(host, "openai");
 		assert.deepEqual(requests.map((request) => request.section), ["graph", "general"]);
 		await act(async () => { requests[1]!.finish(); });
 		await act(async () => { requests[0]!.finish(); });
 		await click(q(host, "toggle-auto-update"));
 		assert.deepEqual(requests[2]!.body, { autoUpdate: false, dictationProvider: "openai" });
 		await act(async () => { requests[2]!.finish(); });
-		await click(q(host, "settings-nav-graph"));
-		assert.equal(q(host, "toggle-extraction-enabled")!.getAttribute("aria-checked"), "false");
+		assert.equal(q(host, "toggle-build-my-map-from-lessons")!.getAttribute("aria-checked"), "false");
 	});
 
 	it("selects OpenAI dictation without losing the other General settings", async () => {
@@ -383,14 +378,8 @@ describe("Settings integration", () => {
 			}
 			return Response.json({ settings: record });
 		};
-		const host = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
-		const select = q(host, "dictation-provider") as HTMLSelectElement;
-		assert.ok(select);
-		assert.match(host.textContent ?? "", /billed separately/);
-		await act(async () => {
-			Object.defineProperty(select, "value", { configurable: true, writable: true, value: "openai" });
-			select.dispatchEvent(new window.Event("change", { bubbles: true }));
-		});
+		const host = await mount(<SettingsBody view="main" />);
+		await setProvider(host, "openai");
 		assert.deepEqual(puts, [{ autoUpdate: false, dictationProvider: "openai" }]);
 	});
 
@@ -401,27 +390,29 @@ describe("Settings integration", () => {
 		const record = { version: 1, general: { autoUpdate: true, futureSibling: "keep" } };
 		const puts: unknown[] = [];
 		globalThis.fetch = async (input, init) => {
-			assert.equal(String(input), init?.method === "PUT" ? "/api/settings/general" : "/api/settings");
+			if (init?.method === "PUT") assert.equal(String(input), "/api/settings/general");
 			if (init?.method === "PUT") {
 				const body = JSON.parse(String(init.body)); puts.push(body);
 				return Response.json({ settings: { ...record, general: body } });
 			}
 			return Response.json({ settings: record });
 		};
-		const host = await mount(<SettingsDialogBody initialSection="general" onClose={() => {}} />);
+		const host = await mount(<SettingsBody view="main" />);
 		await click(q(host, "toggle-auto-update"));
 		assert.deepEqual(puts, [{ autoUpdate: false, futureSibling: "keep" }]);
 		assert.equal(q(host, "toggle-auto-update")!.getAttribute("aria-checked"), "false");
 	});
 
-	it("the shell's navigation request opens General, but opening alone never checks", async () => {
+	it("the app menu's request opens the settings page, but opening alone never checks for updates", async () => {
 		const b = bridge();
 		globalThis.fetch = async () => Response.json({ settings: { version: 1 } });
-		const host = await mount(<SettingsDialogProvider><span>app</span></SettingsDialogProvider>);
-		assert.equal(q(document, "settings-dialog"), null);
+		const pushed: string[] = [];
+		const router = { push: (href: string) => { pushed.push(href); } } as unknown as React.ContextType<typeof AppRouterContext>;
+		const host = await mount(<AppRouterContext.Provider value={router}><SettingsProvider><span>app</span></SettingsProvider></AppRouterContext.Provider>);
 		await b.open();
-		assert.equal(q(document, "settings-nav-general")!.getAttribute("aria-current"), "true");
-		assert.ok(q(document, "row-version")); assert.equal(b.calls.check, 0);
+		assert.deepEqual(pushed, ["/settings?section=general"]);
+		assert.equal(b.calls.check, 0);
 		assert.ok(host.textContent!.includes("app"));
 	});
+
 });

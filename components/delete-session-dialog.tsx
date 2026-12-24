@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetUnsent } from "@/components/unsent";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
@@ -107,6 +108,7 @@ export function DeleteSessionDialog({
 				setBusy(false);
 				return;
 			}
+			forgetUnsent(chat.id);
 			onDeleted(chat.id, mode, body.graphRevision ?? 0);
 		} catch {
 			setFailure({ code: "network", error: "Delete failed — network error. Try again." });
@@ -189,7 +191,7 @@ export function DeleteSessionBody({
 					checked={traces}
 					onChange={(e) => onTraces(e.target.checked)}
 					disabled={busy}
-					className="mt-0.5 size-4 shrink-0 accent-primary"
+					className="mt-0.5 size-4 shrink-0 accent-wall"
 				/>
 				<span className="min-w-0">
 					<span className="block text-sm text-foreground">{TRACES_COPY.title}</span>

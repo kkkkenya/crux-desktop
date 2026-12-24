@@ -12,7 +12,7 @@ import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import { KeyboardShortcuts } from "@/components/keyboard-shortcuts";
-import { SettingsDialogProvider, useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
+import { SettingsProvider, useOpenSettings } from "@/components/settings/settings-page.tsx";
 import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,7 +54,10 @@ import type { UpdateState } from "@/components/settings/update-settings.tsx";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
 import type { CruxBridge } from "@/components/crux-hub";
 import { CruxRail } from "@/components/crux-rail";
-import { CruxReader } from "@/components/crux-reader";
+import { activeNav } from "@/components/crux-nav";
+import { FileHandoff } from "@/components/file-handoff";
+import { sessionLabel } from "@/components/session-label";
+import { CruxReader, putAwayReader } from "@/components/crux-reader";
 import { RoomPanel } from "@/components/crux-rooms";
 const SIDEBAR_AUTOCLOSE = 928;
 
@@ -79,6 +82,7 @@ declare global {
 			chatgpt?: ChatGPTControlBridge;
 			subscriptions?: NativeSubscriptionControlBridge;
 			expandWindow: () => void;
+			setLook?: (dark: boolean) => void;
 			/** The zoom truth (owner round 7): subscribes to "lh:zoom" pushes; returns unsubscribe. */
 			onZoom?: (cb: (factor: number) => void) => () => void;
 			getZoom?: () => Promise<number>;
@@ -97,14 +101,20 @@ declare global {
 	}
 }
 
-const SidebarContext = createContext<{ open: boolean; toggle: () => void }>({
-	open: false,
-	toggle: () => {},
-});
+const SidebarContext = createContext<{
+	open: boolean;
+	toggle: () => void;
+	/** The session list, newest state from the panel's loader; null until it has loaded. */
+	chats: ChatListItem[] | null;
+	setChats: React.Dispatch<React.SetStateAction<ChatListItem[] | null>>;
+}>({ open: false, toggle: () => {}, chats: null, setChats: () => {} });
 
 export function useSidebar() {
 	return useContext(SidebarContext);
 }
+
+/** px the rail, the session panel and a readable session need beside an open file. */
+const BESIDE_FILE_MIN = 960;
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	useEffect(() => {
@@ -119,6 +129,12 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [narrow, setNarrow] = useState(false);
 	const [mounted, setMounted] = useState(false);
+	// The session list is shared: the panel loads it, the home screen shows the latest one.
+	const [chats, setChats] = useState<ChatListItem[] | null>(null);
+	// The panel belongs to Home and sessions; the other pages use the full width.
+	const pathname = usePathname();
+	const router = useRouter();
+	const onHome = pathname === null || activeNav(pathname) === "home";
 
 	useEffect(() => {
 		// Electron shell detection (merged chrome, 2026-09-17): keys the
@@ -160,7 +176,29 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 		return () => window.removeEventListener("resize", onResize);
 	}, []);
 
+	// A file open beside the session needs the room: the panel folds while it's there, and comes back after.
+	// Asked for meanwhile, the panel wins and the file goes back to its tab.
+	const [crowded, setCrowded] = useState(false);
+	useEffect(() => {
+		const look = () => { const file = parseFloat(document.body.style.getPropertyValue("--pdf-w")) || 0; setCrowded(file > 0 && window.innerWidth - file < BESIDE_FILE_MIN); };
+		window.addEventListener("crux-panel", look);
+		return () => window.removeEventListener("crux-panel", look);
+	}, []);
+
 	const toggle = useCallback(() => {
+		if (crowded && onHome) {
+			putAwayReader();
+			localStorage.setItem(STORAGE_KEY, "1");
+			setOpen(true);
+			return;
+		}
+		// Asked for from another page: go home, with the panel open.
+		if (!onHome) {
+			localStorage.setItem(STORAGE_KEY, "1");
+			setOpen(true);
+			router.push("/");
+			return;
+		}
 		// Opening while narrow (auto-closed, or the user's own closed-at-
 		// narrow): ask the shell to widen to the threshold — the resize
 		// listener flips `narrow` and the sidebar appears. The preference
@@ -176,7 +214,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 			localStorage.setItem(STORAGE_KEY, v ? "0" : "1");
 			return !v;
 		});
-	}, [narrow, open]);
+	}, [crowded, narrow, open, onHome, router]);
 
 	// ⌘B: the global shortcut dispatches kbdEventForAction("toggle-sidebar")
 	// and the context answers on exactly that name — the shared spelling
@@ -192,7 +230,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	}, [toggle]);
 
 	return (
-		<SidebarContext.Provider value={{ open: open && !narrow, toggle }}>
+		<SidebarContext.Provider value={{ open: open && !narrow && !crowded && onHome, toggle, chats, setChats }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
 			<div className={cn("flex h-dvh", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 		</SidebarContext.Provider>
@@ -342,7 +380,7 @@ export function SessionRow({
 					    the meta line below stays JetBrains Mono (machine data). One
 					    rule, finally applied to the picker too (owner, typography
 					    round): mono = chrome, Source Sans = human words. */}
-					<span className="block truncate font-prose text-(length:--lh-prose-size)">{chat.title}</span>
+					<span className="block truncate font-prose text-(length:--lh-prose-size)">{sessionLabel(chat.title)}</span>
 					<span className="block text-xs text-muted-foreground">{sessionMeta(chat)}</span>
 				</span>
 				{/* The dumbbell rides the FAR RIGHT (owner round 6, 2026-10-05) —
@@ -356,7 +394,7 @@ export function SessionRow({
 			<span
 				role="button"
 				tabIndex={-1}
-				aria-label={`Rename ${chat.title}`}
+				aria-label={`Rename ${sessionLabel(chat.title)}`}
 				title="Rename"
 				data-testid="session-rename-pencil"
 				onClick={(e) => { e.stopPropagation(); onRename(); }}
@@ -426,8 +464,7 @@ export type SessionKindFilter = "teach" | "all" | "practice";
 const KIND_FILTER_KEY = "lh:session-kind-filter";
 
 function SessionsSidebar() {
-	const { open, toggle } = useSidebar();
-	const [chats, setChats] = useState<ChatListItem[] | null>(null);
+	const { open, toggle, chats, setChats } = useSidebar();
 	const [query, setQuery] = useState("");
 	const [kindFilter, setKindFilter] = useState<SessionKindFilter>("all");
 	useEffect(() => {
@@ -440,7 +477,7 @@ function SessionsSidebar() {
 	}, []);
 	const pathname = usePathname();
 	const router = useRouter();
-	const { open: openSettings } = useSettingsDialog();
+	const { open: openSettings } = useOpenSettings();
 
 	/* New session (owner, 2026-09-13): NO POST — the button opens the
 	   sessionless draft view; the session is created only when the first
@@ -462,7 +499,7 @@ function SessionsSidebar() {
 		if (!list) return list;
 		if (!q) return list;
 		return list
-			.map((c) => ({ c, score: fuzzyScore(q, c.title) }))
+			.map((c) => ({ c, score: fuzzyScore(q, sessionLabel(c.title)) }))
 			.filter((r): r is { c: (typeof list)[number]; score: number } => r.score !== null)
 			.sort((a, b) => b.score - a.score)
 			.map((r) => r.c);
@@ -706,24 +743,32 @@ function SessionsSidebar() {
 
 	return (
 		<aside
-			className={cn("sidebar-motion shrink-0 overflow-hidden duration-200", open ? "w-72" : "w-0")}
+			className={cn("sidebar-motion shrink-0 overflow-hidden duration-200", open ? "w-[290px]" : "w-0")}
 			aria-hidden={!open}
 			// Zero width still takes Tab focus without this.
 			inert={!open}
 		>
-			<div className="crux-panel flex h-full w-72 flex-col border-r">
+			<div className="crux-panel my-2.5 ml-2.5 flex h-[calc(100dvh-20px)] w-[280px] flex-col">
 				{/* LH wordmark — the owner's header; close toggle sits at the edge.
 				    Merged chrome (2026-09-17): in Electron this band is the
 				    window's drag surface and starts after the traffic lights
 				    (.lh-lights-gutter); in the browser those classes are inert. */}
-				<div className="lh-drag lh-lights-gutter flex items-center justify-between px-4 py-3">
+				<div className="lh-drag lh-lights-gutter flex items-center gap-1.5 px-3 pb-2 pt-3">
 					{/* The owner's mark (2026-09-17) replaces the "LH" text — still the
 					    home link, still vertically centered by the band's items-center.
 					    The 92px .lh-lights-gutter keeps it clear of the traffic lights
 					    with the lights' own edge-inset as the gap. */}
 					{/* Hover mirrors the ghost toggle buttons (owner ask, 2026-09-17):
 					    same size-9 chip geometry, same hover:bg-accent treatment. */}
-					<span className="px-1 text-xs uppercase tracking-widest text-muted-foreground">Sessions</span>
+					<button
+						type="button"
+						data-testid="new-session"
+						onClick={newSession}
+						className="lh-no-drag crux-focus flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border bg-card text-sm font-semibold transition-colors hover:bg-accent"
+					>
+						<PlusIcon className="size-4" aria-hidden />
+						New session
+					</button>
 					<Hint label="Close sidebar" action="toggle-sidebar">
 						<Button
 							variant="ghost"
@@ -737,35 +782,7 @@ function SessionsSidebar() {
 					</Hint>
 				</div>
 
-				{/* Two doors, STACKED (owner round 8, 2026-10-05 — was a
-				    half/half row): full-width rows read cleaner and give the
-				    labels room; teaching keeps the original draft route,
-				    practice carries its mode. */}
-				<div className="mx-3 mb-2 flex flex-col gap-1.5">
-					<button
-						type="button"
-						data-testid="new-session"
-						onClick={() => void newSession()}
-						className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<PlusIcon className="size-3" />
-						Teaching
-						<span className="sr-only">create a new teaching session</span>
-					</button>
-					<button
-						type="button"
-						data-testid="new-session-practice"
-						onClick={() => router.push("/chat/new?mode=practice")}
-						className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<DumbbellIcon className="size-3" />
-						Practice
-						<span className="sr-only">create a new practice session</span>
-					</button>
-				</div>
-
 				<div className="mx-3 mb-2 flex items-center gap-2">
-					<span className="text-xs uppercase tracking-widest text-muted-foreground/70">Sessions</span>
 					<Hint label="Search sessions" action="sessions-search" side="bottom">
 					<span className="relative flex-1">
 						<Input
@@ -816,11 +833,11 @@ function SessionsSidebar() {
 									e.currentTarget.blur();
 								}
 							}}
-							placeholder="Search…"
+							placeholder="Search sessions"
 							aria-label="Search sessions"
-							className="h-6 rounded-sm border-border bg-background pl-6 text-xs placeholder:text-muted-foreground/60"
+							className="h-9 rounded-xl border-border bg-card pl-8 text-sm placeholder:text-muted-foreground"
 						/>
-						<SearchIcon className="pointer-events-none absolute left-1.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/70" />
+						<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
 					</span>
 					</Hint>
 				</div>
@@ -832,7 +849,7 @@ function SessionsSidebar() {
 				    Practice / All — the real modes first, "All" as the escape
 				    hatch on the right, mirroring the create-buttons above.
 				    Persisted client-side. */}
-				<div className="mx-3 flex items-center gap-0.5 rounded-md border border-border/60 bg-background p-0.5" data-testid="session-kind-filter">
+				<div className="mx-3 flex items-center gap-0.5 rounded-xl bg-muted p-1" data-testid="session-kind-filter">
 					{(["teach", "practice", "all"] as const).map((f) => (
 						<button
 							key={f}
@@ -840,13 +857,13 @@ function SessionsSidebar() {
 							data-testid={`kind-filter-${f}`}
 							onClick={() => setFilter(f)}
 							className={cn(
-								"flex-1 rounded-sm px-2 py-1 text-[11px] uppercase tracking-wider transition-colors",
+								"crux-focus flex-1 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold transition-colors",
 								kindFilter === f
-									? "bg-accent text-foreground"
+									? "bg-card text-foreground shadow-sm dark:bg-white/12"
 									: "text-muted-foreground hover:text-foreground",
 							)}
 						>
-							{f === "teach" ? "Teaching" : f === "all" ? "All" : "Practice"}
+							{f === "teach" ? "Lessons" : f === "all" ? "All" : "Practice"}
 						</button>
 					))}
 				</div>
@@ -976,30 +993,31 @@ function SessionsSidebar() {
 }
 
 /** The app frame: sidebar inline + content. Rendered once in the root layout. */
-/** The Crux rail, wired to the sessions panel and the settings dialog. */
+/** The Crux rail, wired to the sessions panel and Settings. */
 function RailHost() {
 	const { open, toggle } = useSidebar();
-	const { open: openSettings } = useSettingsDialog();
+	const { open: openSettings } = useOpenSettings();
 	return (
 		<>
 			<CruxRail sessionsOpen={open} onToggleSessions={toggle} onOpenSettings={() => openSettings()} />
 			{/* Crux's file viewer, on every screen: tabs, the dock, and the mini reader in a session's notes panel. */}
 			<CruxReader />
 			<RoomPanel />
+			<FileHandoff />
 		</>
 	);
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
 	return (
-		<SettingsDialogProvider>
+		<SettingsProvider>
 			<RailHost />
 			<SessionsSidebar />
-			<FilePathDropZone className="relative min-w-0 flex-1">{children}</FilePathDropZone>
+			<FilePathDropZone className="crux-beside relative min-w-0 flex-1">{children}</FilePathDropZone>
 			{/* The single document-level keydown listener (keyboard wave A) —
 			    after the content in the tree, but it's window-level so order only
 			    matters for the events it dispatches, never for DOM priority. */}
 			<KeyboardShortcuts />
-		</SettingsDialogProvider>
+		</SettingsProvider>
 	);
 }

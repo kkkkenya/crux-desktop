@@ -74,7 +74,7 @@ export function OpenAtButton({ unit, fileId, name, page, label }: { unit: string
 	return (
 		<span className="inline-flex flex-wrap items-center gap-1">
 			<button type="button" onClick={() => void open()} disabled={busy} data-testid="open-at"
-				className="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-xs text-primary underline-offset-2 hover:underline disabled:cursor-wait disabled:opacity-60">
+				className="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-xs text-link underline-offset-2 hover:underline disabled:cursor-wait disabled:opacity-60">
 				{busy ? <BrailleSpinner label={`Opening ${name}`} /> : <BookOpenIcon className="size-3" aria-hidden />}
 				{label ?? (page ? `Open at page ${page}` : "Open the file")}
 			</button>
@@ -237,7 +237,7 @@ function StudyGuideTab({ bridge, unit, topics }: { bridge: CruxBridge; unit: str
 						: path.guide ? (
 							<>
 								<GuideView unit={unit} guide={path.guide} books={path.books} />
-								<p className="text-xs text-muted-foreground">Made by Crux from your course outline, past papers and books. <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => void make(true)}>Make it again</button></p>
+								<p className="text-xs text-muted-foreground">Made by Crux from your course outline, past papers and books. <button type="button" className="cursor-pointer text-link hover:underline" onClick={() => void make(true)}>Make it again</button></p>
 							</>
 						) : (
 							<div className="space-y-2">
@@ -246,10 +246,10 @@ function StudyGuideTab({ bridge, unit, topics }: { bridge: CruxBridge; unit: str
 							</div>
 						)}
 					{path.read.length > 0 && (
-						<div><p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Read</p><ol className="space-y-2">{path.read.map((r, i) => <RefItem key={`${r.fileId}-${i}`} unit={unit} r={r} />)}</ol></div>
+						<div><p className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Read</p><ol className="space-y-2">{path.read.map((r, i) => <RefItem key={`${r.fileId}-${i}`} unit={unit} r={r} />)}</ol></div>
 					)}
 					{path.examples.length > 0 && (
-						<div><p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Worked examples</p><ol className="space-y-2">{path.examples.map((r, i) => <RefItem key={`${r.fileId}-e${i}`} unit={unit} r={r} />)}</ol></div>
+						<div><p className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">Worked examples</p><ol className="space-y-2">{path.examples.map((r, i) => <RefItem key={`${r.fileId}-e${i}`} unit={unit} r={r} />)}</ol></div>
 					)}
 				</>
 			)}
@@ -318,12 +318,12 @@ export function CruxNotesPanel({ chatId, title, onClose }: { chatId: string; tit
 
 	return (
 		<aside data-testid="crux-notes" aria-label="Notes"
-			className="lh-no-drag flex h-dvh w-[340px] shrink-0 flex-col border-l border-border bg-card/80 backdrop-blur-md">
+			className="lh-no-drag crux-sheet flex w-[340px] shrink-0 flex-col">
 			<PinSelection onPin={(text) => void add(text, title.slice(0, 100))} />
 			<header className="flex h-15 shrink-0 items-center gap-1 border-b border-border px-3">
 				{(["notes", "guide"] as const).map((t) => (
 					<button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t}
-						className={cn("cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium uppercase tracking-wide transition-colors", tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>
+						className={cn("cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold first-letter:uppercase transition-colors", tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>
 						{t === "notes" ? "Notes" : "Study guide"}
 					</button>
 				))}
@@ -445,7 +445,7 @@ export function CruxSetup({ cohort: start, onDone }: { cohort: CruxStudy["cohort
 			<div className="lh-drag h-15 shrink-0" />
 			<div className="flex min-h-0 flex-1 justify-center overflow-y-auto px-6 pb-16">
 				<div className="w-full max-w-lg">
-					<p className="text-xs uppercase tracking-wide text-muted-foreground">Step {step} of 3</p>
+					<p className="text-xs first-letter:uppercase text-muted-foreground">Step {step} of 3</p>
 					<h1 className="mt-1 font-title text-3xl tracking-tight">{step === 1 ? "Your course" : step === 2 ? "Your units" : "CAT dates"}</h1>
 					<p className="mt-2 text-sm text-muted-foreground">
 						{step === 1 && "Crux uses this to show your units' Hub files and study guides."}
@@ -622,7 +622,7 @@ export function ShareWithClass({ bridge, unit, ownUnit, onShared }: { bridge: Cr
 						<div className="mt-2">
 							<div className="flex items-center gap-2 text-xs">
 								<span className="tabular-nums"><b>{info.credits.count}</b> / {info.credits.goal}</span>
-								<span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (100 * info.credits.count) / Math.max(1, info.credits.goal))}%` }} /></span>
+								<span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-wall" style={{ width: `${Math.min(100, (100 * info.credits.count) / Math.max(1, info.credits.goal))}%` }} /></span>
 							</div>
 							<p className="mt-1 text-xs text-muted-foreground" data-testid="hub-reward">{rewardText(info.credits)}</p>
 						</div>
@@ -679,11 +679,11 @@ export function TopContributors({ bridge }: { bridge: CruxBridge }) {
 	if (!board || board.top.length === 0) return null;
 	return (
 		<section aria-label="Top contributors" className="flex items-center gap-3" data-testid="hub-contributors">
-			<span className="text-xs uppercase tracking-widest text-muted-foreground">Top contributors</span>
+			<span className="text-xs first-letter:uppercase text-muted-foreground">Top contributors</span>
 			<ul className="flex -space-x-1.5">
 				{board.top.map((c, i) => (
 					<li key={`${c.name}-${i}`} className="relative" title={`${c.name}: ${c.files} file${c.files === 1 ? "" : "s"}${c.medal ? " · contributor medal" : ""}`}>
-						<span className={cn("flex size-8 items-center justify-center overflow-hidden rounded-full border-2 bg-muted text-xs font-medium", c.you ? "border-primary" : "border-card")}>
+						<span className={cn("flex size-8 items-center justify-center overflow-hidden rounded-full border-2 bg-muted text-xs font-medium", c.you ? "border-wall" : "border-card")}>
 							{c.avatar ? <img src={c.avatar} alt={c.name} className="size-full object-cover" referrerPolicy="no-referrer" /> : c.name.slice(0, 1).toUpperCase()}
 						</span>
 						{c.medal && <ContributorMedal className="absolute -bottom-1.5 -right-1.5 h-[18px] w-4" />}

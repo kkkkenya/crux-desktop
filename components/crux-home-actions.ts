@@ -2,10 +2,9 @@
 
 /**
  * Home-screen tools opened from elsewhere (Crux desktop). Chains and Extract
- * files used to sit as buttons on the home screen; they now live in Settings,
- * Graph. Settings asks for them here: on the home screen the request goes
- * straight to the mounted view (so a file picker opens inside the same
- * click); from any other page it is kept until the home screen mounts.
+ * files sit in the map page's header. They ask for them here, and the request
+ * goes straight to the mounted map (so a file picker opens inside the same
+ * click); from any other page it is kept until the map mounts.
  */
 import { useEffect, useRef } from "react";
 

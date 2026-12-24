@@ -16,7 +16,6 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GraphChromeRow, GraphView, NodeCardText } from "../components/graph-view.tsx";
-import type { GraphRenderSettings } from "../components/graph-canvas.ts";
 import { ServerEventsProvider } from "../components/server-events.tsx";
 
 /** Ref doubles — the SSR harness never attaches them. */
@@ -29,9 +28,6 @@ const PROPS = {
 	importing: false,
 	searchInputRef: ref,
 	onImportFiles: () => {},
-	settings: {} as GraphRenderSettings,
-	changeSettings: () => {},
-	onOpenChains: () => {},
 };
 
 describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => {
@@ -41,7 +37,7 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 		assert.ok(html.includes("Extract files…"));
 		assert.ok(html.includes("lucide-waypoints"));
 		assert.ok(!html.includes("lucide-upload"));
-		assert.ok(!html.includes("Search nodes…"), "search is a lie on an empty graph");
+		assert.ok(!html.includes("Find a topic"), "search is a lie on an empty graph");
 		// the settings gear is the lucide-settings svg (tooltip wave: its old
 		// native title is gone — the styled tooltip carries the label now)
 		assert.ok(!html.includes("lucide-settings"), "settings is a lie on an empty graph");
@@ -50,31 +46,31 @@ describe("GraphChromeRow — the empty-graph ruling (owner, 2026-09-25)", () => 
 		assert.equal(html.split("graph-chrome-fade-in").length - 1, 0, "nothing gated renders on an empty graph");
 	});
 
-	it("empty graph uses the same session-first lead and secondary material guidance as home", () => {
+	it("an empty map says how it grows, and how to bring material", () => {
 		const html = renderToStaticMarkup(createElement(ServerEventsProvider, { children: createElement(GraphView, {}) }));
-		assert.ok(html.includes("<p>Start a session to begin learning.</p>"));
+		assert.ok(html.includes("It grows as you learn"));
 		assert.ok(html.includes("Attach your material with the paperclip or drag and drop.</p>"));
 		assert.ok(!html.includes("import notes to build"));
 	});
 
-	it("POPULATED graph: all four render, the gated trio carries the fade", () => {
+	it("POPULATED graph: search and Extract files; the display sliders are gone (the look is fixed)", () => {
 		const html = renderToStaticMarkup(createElement(GraphChromeRow, { ...PROPS, isEmpty: false }));
 		assert.ok(html.includes('data-testid="import-notes"'));
-		assert.ok(html.includes("Search nodes…"));
-		assert.ok(html.includes("lucide-settings"), "the settings gear renders");
+		assert.ok(html.includes("Find a topic"));
+		assert.ok(!html.includes("lucide-settings"), "no display settings on the map");
 		assert.ok(!html.includes('data-testid="open-chain-table"'), "chains open from Settings now");
-		assert.equal(html.split("graph-chrome-fade-in").length - 1, 2, "two fade carriers: search + settings");
+		assert.equal(html.split("graph-chrome-fade-in").length - 1, 1, "search fades in");
 	});
 
 	it("the no-match note renders only when the wrapper says so (its truth stays upstream)", () => {
 		const html = renderToStaticMarkup(
 			createElement(GraphChromeRow, { ...PROPS, isEmpty: false, query: "zzz", noMatch: true }),
 		);
-		assert.ok(html.includes("No matching nodes."));
+		assert.ok(html.includes("No topic matches."));
 		const quiet = renderToStaticMarkup(
 			createElement(GraphChromeRow, { ...PROPS, isEmpty: false, query: "zzz", noMatch: false }),
 		);
-		assert.ok(!quiet.includes("No matching nodes."));
+		assert.ok(!quiet.includes("No topic matches."));
 	});
 });
 

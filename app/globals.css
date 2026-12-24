@@ -27,31 +27,35 @@
 	outline: none;
 }
 
-/* Crux palette (dark): warm near-black page #120E0C, raised #1B1917, edges #37332F,
-   Hub yellow #F2C200 for the one main action. Mirrors Crux web's dark tokens.
-   Was LearnHarness's: main #141414, raised #1C1C1C, edges #434343.
+/* Crux palette: light by default (:root), dark under .dark.
+   Values match Crux Web's tokens; Hub yellow #F2C200 for the one main action.
    Chrome and prose = Manrope; titles = Fraunces; code = JetBrains Mono. */
 :root {
-	color-scheme: dark;
+	color-scheme: light;
 	--radius: 10px;
-	--background: var(--bg1, #120e0c);
-	--foreground: #eeeff1;
-	--card: #1b1917;
-	--card-foreground: #eeeff1;
-	--popover: #1b1917;
-	--popover-foreground: #eeeff1;
+	--background: var(--bg1, #edf4ef);
+	--foreground: #16171b;
+	--card: #faf9f6;
+	--card-foreground: #16171b;
+	--popover: #faf9f6;
+	--popover-foreground: #16171b;
 	--primary: #f2c200;
 	--primary-foreground: #1a1a1a;
-	--secondary: #1b1917;
-	--secondary-foreground: #eeeff1;
-	--muted: #1b1917;
-	--muted-foreground: #a0a5af;
-	--accent: #292623;
-	--accent-foreground: #eeeff1;
-	--destructive: #e3726d;
-	--border: #37332f;
-	--input: #37332f;
-	--ring: #f2c200;
+	--secondary: #e7eae6;
+	--secondary-foreground: #16171b;
+	--muted: #e9ece8;
+	--muted-foreground: #5b606c;
+	--accent: #e3e7e2;
+	--accent-foreground: #16171b;
+	--destructive: #b33530;
+	--border: #d5d9d4;
+	--input: #d5d9d4;
+	--ring: var(--a2);
+	--link: #0b6b4b;
+	--good: #1f6d43;
+	--warn: #8c4d0a;
+	--bad: #b33530;
+	--grain: 0.1;
 	/* Emphasis inks default to the REGULAR TEXT COLOR (owner ruling,
 	   appearance wave 2026-09-26 — the old #ee928c/#6fa9d6 factory
 	   emphasis colors are gone). Explicit overrides land via the
@@ -69,27 +73,31 @@
 	--lh-heading-weight: 900;
 }
 
-/* The app is always dark (<html class="dark">); mirror the same values so
-   the block stays coherent under Tailwind's variant. */
 .dark {
-	--background: var(--bg1, #120e0c);
+	color-scheme: dark;
+	--background: var(--bg1, #0a1310);
 	--foreground: #eeeff1;
-	--card: #1b1917;
+	--card: #111e19;
 	--card-foreground: #eeeff1;
-	--popover: #1b1917;
+	--popover: #111e19;
 	--popover-foreground: #eeeff1;
 	--primary: #f2c200;
 	--primary-foreground: #1a1a1a;
-	--secondary: #1b1917;
+	--secondary: #111e19;
 	--secondary-foreground: #eeeff1;
-	--muted: #1b1917;
+	--muted: #111e19;
 	--muted-foreground: #a0a5af;
-	--accent: #292623;
+	--accent: #1c2c26;
 	--accent-foreground: #eeeff1;
 	--destructive: #e3726d;
-	--border: #37332f;
-	--input: #37332f;
-	--ring: #f2c200;
+	--border: #2a3b34;
+	--input: #2a3b34;
+	--ring: var(--a2);
+	--link: #6fd3a8;
+	--good: #58bf86;
+	--warn: #e3a05a;
+	--bad: #e3726d;
+	--grain: 0.16;
 	/* Same emphasis ruling as the block above: unset = text color. */
 	--lh-ink-strong: var(--foreground);
 	--lh-ink-italic: var(--foreground);
@@ -175,6 +183,11 @@
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
+	--color-link: var(--link);
+	--color-good: var(--good);
+	--color-warn: var(--warn);
+	--color-bad: var(--bad);
+	--color-wall: var(--a2);
 }
 
 /* The default edge color lives in the BASE layer: unlayered, this rule
@@ -191,8 +204,7 @@
 /* The Crux wallpaper (app/crux-wallpaper.css) sits behind everything, so the page itself is
    see-through; html carries the wallpaper's base colour for the moment before it paints. */
 html {
-	background: var(--bg1, #120e0c);
-	--grain: 0.16;
+	background: var(--bg1, #edf4ef);
 	--noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -638,13 +650,31 @@ body {
 
 /* ─── Crux chrome: the rail, glass surfaces, the sessions panel ─────────────
    Same recipe as Crux on the web: real blur only on navigation surfaces,
-   matte cards elsewhere, one loud colour (Hub yellow) for the current item. */
+   matte cards elsewhere, quiet pill for the active rail item. */
 :root {
-	--crux-glass: rgba(28, 25, 23, 0.62);
+	--crux-glass: rgba(250, 249, 246, 0.62);
+	--crux-glass-bd: rgba(255, 255, 255, 0.55);
+	--crux-glass-hi: rgba(255, 255, 255, 0.35);
+	--crux-shadow: 0 6px 18px rgba(20, 22, 30, 0.08);
+	--crux-pill: rgba(255, 255, 255, 0.86);
+	--crux-rail-bg:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.35) 40%, rgba(255, 255, 255, 0.5)),
+		rgba(250, 249, 246, 0.62);
+	--crux-rail-bd: rgba(255, 255, 255, 0.65);
+	--crux-rail-shadow: 0 8px 24px rgba(20, 22, 30, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 0 rgba(20, 22, 30, 0.04);
+	--crux-spring: cubic-bezier(0.3, 1.25, 0.4, 1);
+}
+.dark {
+	--crux-glass: rgba(17, 30, 25, 0.62);
 	--crux-glass-bd: rgba(255, 255, 255, 0.07);
 	--crux-glass-hi: rgba(255, 255, 255, 0.04);
 	--crux-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-	--crux-spring: cubic-bezier(0.3, 1.25, 0.4, 1);
+	--crux-pill: rgba(255, 255, 255, 0.12);
+	--crux-rail-bg:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.05)),
+		rgba(25, 42, 35, 0.42);
+	--crux-rail-bd: rgba(255, 255, 255, 0.12);
+	--crux-rail-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
 .crux-glass {
 	background: var(--crux-glass);
@@ -655,27 +685,46 @@ body {
 @supports not (backdrop-filter: blur(1px)) {
 	.crux-glass { background: var(--card); }
 }
-.crux-panel {
-	background: color-mix(in srgb, var(--background) 72%, transparent);
+/* Over other content (menus, the palette): readable whatever is behind. */
+.crux-solid { background: color-mix(in srgb, var(--card) 96%, transparent); }
+/* A card on the wallpaper. Mostly solid, so small text on it stays readable. */
+.crux-card {
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--card) 86%, transparent);
+	border: 1px solid var(--crux-glass-bd);
+	box-shadow: var(--crux-shadow), inset 0 1px 0 var(--crux-glass-hi);
 	backdrop-filter: blur(14px) saturate(1.2);
 }
+/* The page a lesson is read on: solid, so nothing moves behind the text. */
+.crux-sheet {
+	overflow: hidden;
+	border-radius: 20px;
+	background: var(--card);
+	border: 1px solid var(--crux-glass-bd);
+	box-shadow: var(--crux-shadow);
+}
+.crux-panel {
+	border-radius: 20px;
+	background: color-mix(in srgb, var(--card) 78%, transparent);
+	border: 1px solid var(--crux-glass-bd);
+	box-shadow: var(--crux-shadow);
+	backdrop-filter: blur(14px) saturate(1.2);
+}
+.lh-electron .crux-wco-pad { padding-right: calc(1rem + var(--lh-wco-right, 0px)); }
 .crux-rail {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 4px;
-	width: 56px;
+	width: 84px;
 	flex-shrink: 0;
 	height: calc(100dvh - 20px);
 	margin: 10px 0 10px 10px;
 	padding: 10px 0;
 	border-radius: 20px;
-	/* Liquid glass: a lighter tint than the panels, a bright top edge and a soft sheen, floated off the window edge. */
-	background:
-		linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.05)),
-		rgba(41, 37, 36, 0.42);
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+	background: var(--crux-rail-bg);
+	border: 1px solid var(--crux-rail-bd);
+	box-shadow: var(--crux-rail-shadow);
 	backdrop-filter: blur(22px) saturate(1.6);
 	position: relative;
 	z-index: 30;
@@ -692,10 +741,20 @@ body {
 	cursor: pointer;
 	transition: background-color 0.15s, color 0.15s, transform 0.25s var(--crux-spring);
 }
+.crux-rail-tab {
+	flex-direction: column;
+	gap: 5px;
+	width: 70px;
+	height: 58px;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--foreground);
+}
 .crux-rail-btn:hover { background: var(--accent); color: var(--foreground); }
 .crux-rail-btn:active { transform: scale(0.94); }
-.crux-rail-btn:focus-visible, .crux-rail-avatar:focus-visible { outline: 2px solid var(--a2, var(--ring)); outline-offset: 2px; }
-.crux-rail-btn.is-active { background: var(--primary); color: var(--primary-foreground); }
+.crux-rail-btn:focus-visible, .crux-rail-avatar:focus-visible, .crux-focus:focus-visible { outline: 2px solid var(--a2, var(--ring)); outline-offset: 2px; }
+.crux-rail-btn.is-active { background: var(--crux-pill); color: var(--foreground); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .crux-rail-sep { width: 24px; height: 1px; margin: 6px 0; background: var(--border); }
 .crux-rail-avatar {
 	display: flex;
@@ -713,20 +772,20 @@ body {
 	cursor: pointer;
 }
 /* Icon motion, as on Crux web: each rail icon moves its own way on hover. */
-.crux-rail-btn svg { transform-box: fill-box; transform-origin: center; transition: transform 0.45s var(--crux-spring); }
-.crux-rail-btn[data-anim="spin"]:hover svg, .crux-rail-btn[data-anim="gear"]:hover svg { transform: rotate(90deg); }
-.crux-rail-btn[data-anim="lens"]:hover svg { transform: scale(1.14) rotate(-8deg); }
-.crux-rail-btn[data-anim="lid"]:hover svg { transform: translateY(-2px) rotate(-8deg); }
-.crux-rail-btn[data-anim="slide"]:hover svg { transform: translateX(2px); }
-.crux-rail-btn[data-anim="lift"]:hover svg { animation: crux-lift 0.6s ease-out; }
-.crux-rail-btn[data-anim="pulse"]:hover svg { animation: crux-pulse 0.6s ease-out; }
-.crux-rail-btn[data-anim="twinkle"]:hover svg { animation: crux-twinkle 0.7s ease-out; }
-.crux-rail-btn[data-anim="tap"]:hover svg { animation: crux-tap 0.5s ease-out; }
+.crux-rail-btn svg, .crux-rail-anim svg { transform-box: fill-box; transform-origin: center; transition: transform 0.45s var(--crux-spring); }
+.crux-rail-btn[data-anim="spin"]:hover svg, .crux-rail-anim[data-anim="spin"]:hover svg, .crux-rail-btn[data-anim="gear"]:hover svg, .crux-rail-anim[data-anim="gear"]:hover svg { transform: rotate(90deg); }
+.crux-rail-btn[data-anim="lens"]:hover svg, .crux-rail-anim[data-anim="lens"]:hover svg { transform: scale(1.14) rotate(-8deg); }
+.crux-rail-btn[data-anim="lid"]:hover svg, .crux-rail-anim[data-anim="lid"]:hover svg { transform: translateY(-2px) rotate(-8deg); }
+.crux-rail-btn[data-anim="slide"]:hover svg, .crux-rail-anim[data-anim="slide"]:hover svg { transform: translateX(2px); }
+.crux-rail-btn[data-anim="lift"]:hover svg, .crux-rail-anim[data-anim="lift"]:hover svg { animation: crux-lift 0.6s ease-out; }
+.crux-rail-btn[data-anim="pulse"]:hover svg, .crux-rail-anim[data-anim="pulse"]:hover svg { animation: crux-pulse 0.6s ease-out; }
+.crux-rail-btn[data-anim="twinkle"]:hover svg, .crux-rail-anim[data-anim="twinkle"]:hover svg { animation: crux-icon-twinkle 0.7s ease-out; }
+.crux-rail-btn[data-anim="tap"]:hover svg, .crux-rail-anim[data-anim="tap"]:hover svg { animation: crux-tap 0.5s ease-out; }
 .crux-rail-btn .crux-rail-mark { transition: transform 0.6s var(--crux-spring); }
 .crux-rail-btn:hover .crux-rail-mark { transform: rotate(360deg); }
 @keyframes crux-lift { 30% { transform: translateY(-3px) rotate(-12deg); } 60% { transform: translateY(-1px) rotate(8deg); } }
 @keyframes crux-pulse { 40% { transform: scale(1.18); } 70% { transform: scale(0.96); } }
-@keyframes crux-twinkle { 25% { transform: rotate(-14deg) scale(1.15); } 55% { transform: rotate(10deg) scale(0.95); } 80% { transform: rotate(-4deg); } }
+@keyframes crux-icon-twinkle { 25% { transform: rotate(-14deg) scale(1.15); } 55% { transform: rotate(10deg) scale(0.95); } 80% { transform: rotate(-4deg); } }
 @keyframes crux-tap { 30% { transform: translateY(2px); } 60% { transform: translateY(-1px); } }
 /* Tooltips to the right of a rail icon, from data-tip. */
 .crux-rail [data-tip]::after {
@@ -750,6 +809,9 @@ body {
 .crux-rail [data-tip]:hover::after, .crux-rail [data-tip]:focus-visible::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
 	.crux-rail-btn { transition: none; }
-	.crux-rail-btn svg { transition: none; animation: none !important; transform: none !important; }
+	.crux-rail-btn svg, .crux-rail-anim svg { transition: none; animation: none !important; transform: none !important; }
 	.wallpaper .wl { animation: none; }
 }
+
+/* Behind the opening logo video, which is drawn on this colour. */
+.crux-welcome { background: #0a1310; }

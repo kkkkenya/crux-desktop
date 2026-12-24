@@ -18,6 +18,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { activateStaged, applyPatch, currentVersion, failedVersions, stagedPatch, usablePatch } = require("./crux-patch.cjs");
+const { chromeColors, readLook } = require("./crux-chrome.cjs");
 const { solutionProblems, withPolicy, isSolutionPage, solutionFileName } = require("./solution-page.cjs");
 
 const ORIGIN = (process.env.CRUX_ORIGIN || "https://crux.engineeringhub.site").replace(/\/+$/, "");
@@ -52,6 +53,8 @@ const OPS = new Set([
 	// The new-version notice.
 	"updateCheck", "openUpdate", "applyUpdate", "stageUpdate",
 ]);
+// a free trial's end from /api/me: an ISO time, or nothing
+const trialEnd = (tier, v) => (tier === "trial" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(v) ? { trialEnds: v } : {});
 const ID = /^[\w-]{1,40}$/;
 const UNIT = /^[A-Z]{2,5} ?\d{3}[A-Z]?$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,6 +64,7 @@ const WEB_PATHS = {
 	"/api/state": ["GET"], "/api/learner": ["GET", "POST"], "/api/ai/usage": ["GET"], "/api/usage": ["GET"],
 	"/api/attempts/check": ["POST"], "/api/attempts/broke": ["POST"], "/api/teach": ["POST"], "/api/ask/passage": ["POST"],
 	"/api/predict": ["GET"], "/api/class": ["GET"], "/api/hub/desk": ["GET"], "/api/hub/sort": ["POST"], "/api/hub/has": ["GET"],
+	"/api/progress": ["GET"], "/api/try": ["GET"], "/api/exams": ["GET", "POST"],
 };
 /** "/api/x?y=z" split and checked: a listed path, plain characters only, the query as simple key=value pairs. */
 function webTarget(method, raw) {
@@ -107,6 +111,8 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, tim
 	const hubRoot = () => path.join(app.getPath("documents"), "Crux", "Hub");
 	let signInWindow = null;
 	// The last confirmed account (name and plan only, never the session), for the offline grace.
+	/** What a new window shows before its page paints: the app's own light or dark. */
+	const windowColor = () => chromeColors(readLook(path.join(app.getPath("userData"), "crux-look.json"))).color;
 	const accountFile = () => path.join(app.getPath("userData"), "crux-account.json");
 	const remember = (account) => {
 		try { fs.writeFileSync(accountFile(), JSON.stringify({ ...account, at: Date.now() })); } catch { /* the grace is a convenience */ }
@@ -117,7 +123,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, tim
 			const saved = JSON.parse(fs.readFileSync(accountFile(), "utf8"));
 			if (typeof saved?.at !== "number" || Date.now() - saved.at > OFFLINE_GRACE_MS || saved.at > Date.now()) return null;
 			const pic = typeof saved.avatar === "string" && saved.avatar.startsWith("https://cdn.discordapp.com/") ? { avatar: saved.avatar } : {};
-			return { signedIn: true, name: String(saved.name ?? ""), tier: String(saved.tier ?? ""), ...pic, offline: true };
+			return { signedIn: true, name: String(saved.name ?? ""), tier: String(saved.tier ?? ""), ...pic, ...trialEnd(saved.tier, saved.trialEnds), offline: true };
 		} catch { return null; }
 	};
 
@@ -154,10 +160,10 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, tim
 	async function status() {
 		try {
 			const me = await api("/api/me");
-			const account = { signedIn: true, name: String(me.name ?? ""), tier: String(me.tier ?? "") };
+			const account = { signedIn: true, name: String(me.name ?? ""), tier: String(me.tier ?? ""), ...trialEnd(me.tier, me.trialEnds) };
 			// The Discord picture, for the rail; only from Discord's own image host.
 			if (typeof me.avatar === "string" && me.avatar.startsWith("https://cdn.discordapp.com/")) account.avatar = me.avatar;
-			remember({ name: account.name, tier: account.tier, ...(account.avatar ? { avatar: account.avatar } : {}) });
+			remember({ name: account.name, tier: account.tier, ...trialEnd(account.tier, account.trialEnds), ...(account.avatar ? { avatar: account.avatar } : {}) });
 			return account;
 		} catch (err) {
 			if (err instanceof CruxError && err.code === "signed-out") { forget(); return { signedIn: false }; }
@@ -185,7 +191,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, tim
 			parent: parent ?? undefined,
 			title: "Sign in to Crux",
 			autoHideMenuBar: true,
-			backgroundColor: "#120e0c",
+			backgroundColor: windowColor(),
 			webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false },
 		});
 		signInWindow = win;
@@ -575,7 +581,7 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, tim
 			return;
 		}
 		const win = new BrowserWindow({
-			...readerBounds(), title: path.basename(target), autoHideMenuBar: true, backgroundColor: pdf ? "#120e0c" : "#ffffff",
+			...readerBounds(), title: path.basename(target), autoHideMenuBar: true, backgroundColor: pdf ? windowColor() : "#ffffff",
 			webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, plugins: true, partition: "crux-reader" },
 		});
 		readers.set(target, win);

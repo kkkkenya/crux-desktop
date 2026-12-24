@@ -9,6 +9,8 @@ import { PathInput } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { FigureSplit } from "@/components/figure-split";
+import { askedText } from "@/lib/mechanics/question-figure";
+import { useOnLeave } from "@/components/unsent";
 import { cn } from "@/lib/utils";
 import {
 	buildAnswer,
@@ -78,6 +80,8 @@ export interface QuestionDockProps {
 	/** Restore only this call's unconfirmed submission after recovery. */
 	initialDraft?: QuestionFormDraft;
 	onSaveDraft?: (draft: QuestionFormDraft) => void;
+	/** The answer so far, when the form goes away (another page was opened). */
+	onLeave?: (draft: QuestionFormDraft) => void;
 	/** Escape in a question field stops dictation (STT wave) — threaded
 	 *  from the page that owns the dictation hook. */
 	onEscape?: () => void;
@@ -109,6 +113,7 @@ export function QuestionDock({
 	onSubmit,
 	initialDraft,
 	onSaveDraft,
+	onLeave,
 	onEscape,
 	phase = "probe",
 	dictationClaim = true,
@@ -162,6 +167,7 @@ export function QuestionDock({
 					onSubmit={onSubmit}
 					initialDraft={initialDraft}
 					onSaveDraft={onSaveDraft}
+					onLeave={onLeave}
 					onEscape={onEscape}
 					dictationClaim={dictationClaim}
 					compactionRunning={compactionRunning}
@@ -204,7 +210,7 @@ export function QuestionDockBar({
 				onClick={onExpand}
 				className="dock-variant flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/40"
 			>
-				<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+				<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-wall/15 text-wall">
 					<PlayIcon className="size-3.5" />
 				</span>
 				<span className="min-w-0 flex-1">
@@ -213,7 +219,7 @@ export function QuestionDockBar({
 						{teaser}
 					</ToolContentResponse>
 				</span>
-				<span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+				<span className="flex shrink-0 items-center gap-1 text-xs font-medium text-link">
 					Open <ChevronRightIcon className="size-3.5" />
 				</span>
 			</button>
@@ -226,7 +232,7 @@ export function QuestionDockBar({
 			onClick={onExpand}
 			className="dock-variant flex w-full items-baseline gap-2.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent/40"
 		>
-			<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+			<span className="shrink-0 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 				{label ??
 							toolLabel ??
 							(toolName === "quiz" ? "Check" : toolName === "explain" ? "Explain" : "Question")}
@@ -253,6 +259,7 @@ function QuestionDockForm({
 	onSubmit,
 	initialDraft,
 	onSaveDraft,
+	onLeave,
 	onEscape,
 	dictationClaim = true,
 	compactionRunning = false,
@@ -402,6 +409,15 @@ function QuestionDockForm({
 			if (ok && mountedRef.current) latestSubmitRef.current();
 		}, () => { submitPendingRef.current = false; });
 	};
+	const formNow = (): QuestionFormDraft => ({
+		selection: { ...sel, selected: new Set(sel.selected) },
+		thinking: thinkingTextRef.current,
+		other,
+		text: answerTextRef.current,
+		confidenceIndex: confIdx,
+		confidenceTouched: confTouched,
+	});
+	useOnLeave(() => onLeave?.(formNow()));
 	const doSubmit = () => {
 		if ((qd.mode === "text" ? !answerTextRef.current.trim() : !canSubmit) || compactionRunning) return;
 		const req: AnswerRequest = {
@@ -417,14 +433,7 @@ function QuestionDockForm({
 		};
 		// Snapshot before optimistic submission unmounts the form. Ref values
 		// include the dictation finals that just landed, unlike stale closures.
-		onSaveDraft?.({
-			selection: { ...sel, selected: new Set(sel.selected) },
-			thinking: thinkingTextRef.current,
-			other,
-			text: answerTextRef.current,
-			confidenceIndex: confIdx,
-			confidenceTouched: confTouched,
-		});
+		onSaveDraft?.(formNow());
 		onSubmit(buildAnswer(qd, req, toolName));
 	};
 	// Uploads may take long enough for the learner to edit the visible answer.
@@ -499,6 +508,8 @@ function QuestionDockForm({
 		if (!active || rowCount === 0) return;
 		const onKeyDown = (e: KeyboardEvent) => {
 			const t = e.target as HTMLElement | null;
+			// Keys in a file open beside the question belong to the file: its arrows scroll or resize it.
+			if (t?.closest?.("[data-testid='crux-reader']")) return;
 			// A TYPING field is where keys mean text (owner round 4): the
 			// thinking/answer fields, search boxes, renames — never a range
 			// input, whose focus after a click or drag must not kill the
@@ -590,7 +601,7 @@ function QuestionDockForm({
 					figure={(input as { figure?: string }).figure}
 					head={
 						<>
-							<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+							<div className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 								{toolName === "probe"
 									? "Probe"
 									: toolName === "recall"
@@ -605,7 +616,7 @@ function QuestionDockForm({
 								{qd.mode === "multi-select" && " · select all that apply"}
 							</div>
 							<div className="mb-3 font-medium">
-								<ToolContentResponse>{qd.question}</ToolContentResponse>
+								<ToolContentResponse>{askedText(qd.question)}</ToolContentResponse>
 							</div>
 							{qd.context && (
 								<div className="mb-3 text-sm text-muted-foreground">
@@ -629,7 +640,7 @@ function QuestionDockForm({
 										onClick={() => toggle(i)}
 										className={cn(
 											"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
-											isSel ? "border-primary bg-accent" : "hover:bg-accent/50",
+											isSel ? "border-wall bg-accent" : "hover:bg-accent/50",
 											i === kbdIdx && !isSel && "ring-1 ring-border bg-accent/40",
 										)}
 									>
@@ -637,7 +648,7 @@ function QuestionDockForm({
 											className={cn(
 												"mt-0.5 flex size-4 shrink-0 items-center justify-center border",
 												qd.mode === "multi-select" ? "rounded-sm" : "rounded-full",
-												isSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40",
+												isSel ? "border-wall bg-wall text-card" : "border-muted-foreground/40",
 											)}
 										>
 											{isSel && (
@@ -677,7 +688,7 @@ function QuestionDockForm({
 										// Option-row layout + radio circle (owner); the dashed
 										// outline stays — this is the deliberate non-answer.
 										"flex items-start gap-3 rounded-lg border border-dashed px-3 py-2 text-left text-sm outline-none transition-colors",
-										sel.dontKnow ? "border-primary text-foreground" : "text-muted-foreground",
+										sel.dontKnow ? "border-wall text-foreground" : "text-muted-foreground",
 										kbdIdx === optionCount && !sel.dontKnow && "ring-1 ring-border bg-accent/40",
 									)}
 								>
@@ -685,7 +696,7 @@ function QuestionDockForm({
 										className={cn(
 											"mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
 											sel.dontKnow
-												? "border-primary bg-primary text-primary-foreground"
+												? "border-wall bg-wall text-card"
 												: "border-muted-foreground/40",
 										)}
 									>
@@ -704,7 +715,7 @@ function QuestionDockForm({
 									onClick={selectOther}
 									className={cn(
 										"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
-										sel.otherSelected ? "border-primary bg-accent" : "border-dashed hover:bg-accent/50",
+										sel.otherSelected ? "border-wall bg-accent" : "border-dashed hover:bg-accent/50",
 										kbdIdx === optionCount && !sel.otherSelected && "ring-1 ring-border bg-accent/40",
 									)}
 								>
@@ -713,7 +724,7 @@ function QuestionDockForm({
 											"mt-0.5 flex size-4 shrink-0 items-center justify-center border",
 											qd.mode === "multi-select" ? "rounded-sm" : "rounded-full",
 											sel.otherSelected
-												? "border-primary bg-primary text-primary-foreground"
+												? "border-wall bg-wall text-card"
 												: "border-muted-foreground/40",
 										)}
 									>
@@ -787,7 +798,7 @@ function QuestionDockForm({
 					<div className="flex items-center gap-3">
 						<span
 							className={cn(
-								"shrink-0 text-xs font-medium uppercase tracking-wide",
+								"shrink-0 text-xs font-semibold first-letter:uppercase",
 								sel.dontKnow ? "text-muted-foreground/50" : "text-muted-foreground",
 							)}
 						>
@@ -875,10 +886,10 @@ function QuestionDockForm({
 			>
 				<div
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
-					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
+					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-wall/50"
 				>
-					<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}
+					<div className="px-2.5 pt-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
+						{qd.mode === "text" ? "Your answer" : "Your thinking"}
 					</div>
 					{qd.mode === "text" ? (
 						<PathInput
@@ -949,7 +960,7 @@ function QuestionDockForm({
 						<Button
 							type="submit"
 							disabled={!canSubmit || compactionRunning}
-							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
+							className="ml-auto h-9 rounded-[10px] px-3.5 text-sm font-medium"
 						>
 							Submit answer
 						</Button>

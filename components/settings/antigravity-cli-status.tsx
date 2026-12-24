@@ -104,15 +104,15 @@ export function AntigravityCliInstallationStatus() {
 	}, [enabled, refresh]);
 
 	return <div className="space-y-2" data-testid="antigravity-cli-installation">
-		<div className="flex items-center gap-3">
+		<div className="flex min-h-9 items-center justify-between gap-3">
 			<span className="font-prose text-(length:--lh-prose-size) text-foreground">Antigravity CLI</span>
 			<Toggle label="Antigravity CLI" checked={enabled} disabled={!loaded || saving} onChange={(next) => void save(next)} />
 		</div>
-		{error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+		{error && <p role="alert" className="text-xs text-bad">{error}</p>}
 		{enabled && <>
 			<div className="flex flex-wrap items-center gap-3">
 				<span role="status" className="text-xs text-muted-foreground">{busy ? "Checking…" : antigravityCliStatusLabel(status)}</span>
-				<Button type="button" size="xs" variant="outline" className="cursor-pointer disabled:cursor-not-allowed" disabled={busy} onClick={() => void refresh(true)} data-testid="antigravity-cli-check-again">Check again</Button>
+				<Button type="button" size="sm" variant="outline" className="ml-auto cursor-pointer disabled:cursor-not-allowed" disabled={busy} onClick={() => void refresh(true)} data-testid="antigravity-cli-check-again">Check again</Button>
 			</div>
 			<p className="text-xs leading-relaxed text-muted-foreground"><strong className="font-medium">Install and authenticate Antigravity CLI (`agy`) in your terminal, then select an Antigravity CLI model here.</strong> Crux starts it when needed—no background process required.</p>
 			<p className="text-xs leading-relaxed text-muted-foreground">Checks installation/version only—not authentication, model access, or quota. Antigravity CLI controls billing. Requires v{ANTIGRAVITY_CLI_MINIMUM_VERSION}+. <a href="https://antigravity.google/docs/getting-started" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">Setup ↗</a></p>

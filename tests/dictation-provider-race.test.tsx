@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { useDictation, type Dictation } from "../components/dictation.tsx";
-import { SettingsDialogBody } from "../components/settings/settings-dialog.tsx";
+import { SettingsBody } from "../components/settings/settings-page.tsx";
 import { useDictationLanguage } from "../components/dictation-preference.ts";
 
 test("recording waits for an in-flight provider choice and locks it until capture ends", async () => {
@@ -25,7 +25,7 @@ test("recording waits for an in-flight provider choice and locks it until captur
 	class Worklet { port = {}; connect() {} disconnect() {} }
 	class Socket { constructor() { sockets++; } }
 	for (const [key, value] of Object.entries({
-		React, window: dom.window, document: dom.document, Element: dom.window.Element,
+		React, self: globalThis, window: dom.window, document: dom.document, Element: dom.window.Element,
 		HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent,
 		IS_REACT_ACT_ENVIRONMENT: true, AudioContext: Context, AudioWorkletNode: Worklet, WebSocket: Socket,
 		navigator: { userAgent: "", platform: "", mediaDevices: { getUserMedia: async () => {
@@ -54,7 +54,7 @@ test("recording waits for an in-flight provider choice and locks it until captur
 	function Harness() {
 		current = useDictation({ append: () => {} });
 		preference = useDictationLanguage();
-		return <SettingsDialogBody initialSection="general" onClose={() => {}} />;
+		return <SettingsBody view="advanced" />;
 	}
 	try {
 		await act(async () => root.render(<Harness />));
@@ -76,7 +76,7 @@ test("recording waits for an in-flight provider choice and locks it until captur
 
 		// A successful save can finish after navigation has removed the last
 		// dictation reader. A later page must not use the previously cached provider.
-		await act(async () => root.render(<SettingsDialogBody initialSection="general" onClose={() => {}} />));
+		await act(async () => root.render(<SettingsBody view="advanced" />));
 		const afterNavigation = document.querySelector<HTMLSelectElement>('[data-testid="dictation-provider"]')!;
 		await act(async () => {
 			Object.defineProperty(afterNavigation, "value", { configurable: true, writable: true, value: "deepgram" });

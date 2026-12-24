@@ -12,7 +12,7 @@ import { ServerEventsProvider } from "@/components/server-events";
 import { AppearanceProvider } from "@/components/settings/appearance";
 import UpdateBanner from "@/components/update-banner";
 import { CruxAccountGate } from "@/components/crux-account";
-import { CruxLook } from "@/components/crux-look";
+import { CruxLook, LOOK_BOOT_SCRIPT } from "@/components/crux-look";
 
 // Crux type: chrome and teaching prose = Manrope, titles = Fraunces, code =
 // JetBrains Mono. The tokens that consume these variables are in globals.css.
@@ -27,7 +27,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
 	return (
-		<html lang="en" data-theme="dark" data-wp="auto" data-motion="on" suppressHydrationWarning className={`dark ${sans.variable} ${title.variable} ${mono.variable}`}>
+		<html lang="en" data-theme="light" data-wp="auto" data-motion="on" suppressHydrationWarning className={`${sans.variable} ${title.variable} ${mono.variable}`}>
+			<head>
+				<script dangerouslySetInnerHTML={{ __html: LOOK_BOOT_SCRIPT }} />
+			</head>
 			<body className="min-h-dvh antialiased">
 			{/* The Crux wallpaper: a still background, up to two slow layers, and grain. */}
 			<div className="wallpaper" aria-hidden="true"><div className="wall" /><div className="wl wl1" /><div className="wl wl2" /></div>

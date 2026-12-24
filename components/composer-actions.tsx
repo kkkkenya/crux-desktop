@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { DumbbellIcon } from "lucide-react";
 
-/** Home and the draft share one wrapping action row. Picker controls lead;
+/** Home's wrapping action row. Picker controls lead;
  * setup is centered only when it is the sole action. */
 export function ComposerActions({ picker, setup }: { picker?: ReactNode; setup?: ReactNode }) {
 	if (!picker && !setup) return null;
@@ -19,7 +19,7 @@ export function ComposerActions({ picker, setup }: { picker?: ReactNode; setup?:
 }
 
 /** Count and Clear stay together if the setup action wraps onto another line.
- * These are node counts, even when a whole chain supplied the selection. */
+ * These are topic counts, even when a whole chain supplied the selection. */
 export function NodePickerControl({ count, onOpen, onClear }: {
 	count: number;
 	onOpen?: () => void;
@@ -39,7 +39,7 @@ export function NodePickerControl({ count, onOpen, onClear }: {
 				}
 			>
 				<DumbbellIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-				{count > 0 ? `${count} ${count === 1 ? "node" : "nodes"} selected` : "Pick nodes"}
+				{count > 0 ? `${count} ${count === 1 ? "topic" : "topics"} picked` : "Pick topics"}
 			</button>
 			{count > 0 && (
 				<button

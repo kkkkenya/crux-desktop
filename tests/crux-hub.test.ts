@@ -75,6 +75,18 @@ it("status: signed in with a name and tier, signed out on 401, and a plain reaso
 	assert.match(none.problem, /no Study Hub plan/);
 });
 
+it("status: a free trial brings its end, checked, and keeps it offline; a paid plan never has one", async () => {
+	const h = hub(), ends = "2026-12-26T09:00:00.000Z";
+	routes["/api/me"] = { status: 200, body: { id: "1", name: "Wanjiru", tier: "trial", trialEnds: ends } };
+	assert.equal((await h.status()).trialEnds, ends);
+	routes["/api/me"] = { status: 502, body: {} };
+	assert.equal((await h.status()).trialEnds, ends);
+	routes["/api/me"] = { status: 200, body: { id: "1", name: "Wanjiru", tier: "trial", trialEnds: "<b>soon</b>" } };
+	assert.equal((await h.status()).trialEnds, undefined);
+	routes["/api/me"] = { status: 200, body: { id: "1", name: "Wanjiru", tier: "basic", trialEnds: ends } };
+	assert.equal((await h.status()).trialEnds, undefined);
+});
+
 it("status offline: a recent sign-in still counts for a week, then it doesn't; signing out or losing the plan ends it", async () => {
 	const h = hub();
 	routes["/api/me"] = { status: 200, body: { id: "1", name: "Wanjiru", tier: "basic" } };

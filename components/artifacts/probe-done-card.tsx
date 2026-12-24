@@ -42,8 +42,8 @@ export function ProbeDoneCard({ part }: { part: { input?: unknown; output?: unkn
 
 	return (
 		<div data-testid="probe-done-card" className="my-3 rounded-xl border bg-card/60 p-3">
-			<div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				<ClipboardCheckIcon className="size-3.5 text-primary" />
+			<div className="mb-2 flex items-center gap-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
+				<ClipboardCheckIcon className="size-3.5 text-wall" />
 				Probe concluded — your assessment
 			</div>
 			{output && !output.ok ? (

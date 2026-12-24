@@ -1,12 +1,12 @@
 /* Study rooms (components/crux-rooms.tsx), the same look as Crux web's Focus page (study/web/src/styles.css .ring, .room-*). */
 .crux-rooms { display: grid; gap: 14px; align-content: start; }
-.crux-room-card { display: grid; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--crux-glass-bd, rgba(255, 255, 255, 0.07)); background: rgba(255, 255, 255, 0.03); }
+.crux-room-card { display: grid; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--crux-glass-bd, color-mix(in srgb, var(--foreground) 7%, transparent)); background: color-mix(in srgb, var(--foreground) 3%, transparent); }
 .crux-room-row { display: flex; align-items: center; gap: 12px; }
 .crux-room-main { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 14px; }
 .crux-room-sub { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .crux-room-h { font-size: 14px; font-weight: 650; margin: 0; display: flex; gap: 8px; align-items: baseline; }
 .crux-room-field { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
-.crux-room-input, .crux-room-num input, .crux-room-code { min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0, 0, 0, 0.2); color: var(--foreground); font: inherit; font-size: 14px; }
+.crux-room-input, .crux-room-num input, .crux-room-code { min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); font: inherit; font-size: 14px; }
 .crux-room-join { display: flex; gap: 8px; }
 .crux-room-code { flex: 1; min-width: 0; font-size: 20px; font-weight: 650; letter-spacing: 0.32em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .crux-room-codetext { letter-spacing: 0.12em; }
@@ -16,10 +16,10 @@
 .crux-room-num input { width: 72px; flex: none; }
 .crux-room-check { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 36px; }
 .crux-room-check input { width: 18px; height: 18px; accent-color: var(--primary); }
-.crux-segmented { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); justify-self: start; }
+.crux-segmented { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--foreground) 6%, transparent); justify-self: start; }
 .crux-segmented button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--muted-foreground); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
-.crux-segmented button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.12); color: var(--foreground); }
-.crux-room-notice { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(242, 194, 0, 0.1); font-size: 13px; }
+.crux-segmented button[aria-pressed="true"] { background: color-mix(in srgb, var(--foreground) 12%, transparent); color: var(--foreground); }
+.crux-room-notice { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--a2) 10%, transparent); font-size: 13px; }
 .crux-room-error { margin: 0; color: var(--destructive); font-size: 13px; }
 .crux-room-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .crux-room-people { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -32,8 +32,8 @@
 .crux-ring.is-small { width: 190px; }
 .crux-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .crux-ring circle { fill: none; stroke-width: 10; }
-.crux-ring-track { stroke: rgba(255, 255, 255, 0.08); }
-.crux-ring-fill { stroke: #3ba99c; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.crux-ring-track { stroke: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.crux-ring-fill { stroke: var(--a2); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
 .crux-ring-fill.short, .crux-ring-fill.long { stroke: var(--primary); }
 .crux-ring-text { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; }
 .crux-ring-time { font-family: var(--font-fraunces), serif; font-size: 52px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -49,7 +49,7 @@ html[data-motion="off"] .crux-room-panel, html[data-motion="off"] .crux-room-min
 .crux-room-head { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
 .crux-room-settings { padding-top: 10px; border-top: 1px solid var(--border); }
 .crux-room-mini { position: fixed; z-index: 61; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; color: var(--foreground); font: inherit; font-size: 14px; cursor: pointer; animation: crux-room-in 0.28s var(--crux-spring, ease-out); }
-.crux-room-dot { width: 9px; height: 9px; border-radius: 50%; background: #3ba99c; }
+.crux-room-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--a2); }
 .crux-room-dot.short, .crux-room-dot.long { background: var(--primary); }
 /* above Crux's viewer (z 60), so the clock stays in sight while reading; on a narrow window, above the bottom bar */
 body:has(.crux-pdfview) .crux-room-panel, body:has(.crux-pdfview) .crux-room-mini { bottom: 64px; }
@@ -64,16 +64,16 @@ body:has(.crux-pdfview) .crux-room-panel, body:has(.crux-pdfview) .crux-room-min
 .crux-board { display: grid; gap: 8px; }
 .crux-board-text { margin: 0; font-size: 14px; white-space: pre-wrap; }
 .crux-board-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 14px; }
-.crux-board-code { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.3); font: 12px/1.5 var(--font-jetbrains), monospace; white-space: pre; overflow-x: auto; }
+.crux-board-code { margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--foreground) 6%, transparent); font: 12px/1.5 var(--font-jetbrains), monospace; white-space: pre; overflow-x: auto; }
 
 /* Code cells (components/crux-code.tsx): a panel beside the lesson, left of the room panel */
-.crux-code-panel { position: fixed; z-index: 61; left: 76px; bottom: 16px; width: min(460px, calc(100vw - 100px)); max-height: calc(100dvh - 96px); overflow-y: auto; display: grid; gap: 10px; padding: 14px; border-radius: 18px; animation: crux-room-in 0.28s var(--crux-spring, ease-out); }
+.crux-code-panel { position: fixed; z-index: 61; left: 104px; bottom: 16px; width: min(460px, calc(100vw - 128px)); max-height: calc(100dvh - 96px); overflow-y: auto; display: grid; gap: 10px; padding: 14px; border-radius: 18px; animation: crux-room-in 0.28s var(--crux-spring, ease-out); }
 html[data-motion="off"] .crux-code-panel { animation: none; }
-.crux-code-input { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0, 0, 0, 0.3); color: var(--foreground); font: 12.5px/1.55 var(--font-jetbrains), monospace; tab-size: 4; resize: vertical; white-space: pre; }
+.crux-code-input { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); font: 12.5px/1.55 var(--font-jetbrains), monospace; tab-size: 4; resize: vertical; white-space: pre; }
 .crux-sql-wrap { max-height: 260px; overflow: auto; border-radius: 10px; border: 1px solid var(--border); }
 .crux-sql { border-collapse: collapse; width: 100%; font: 12px/1.4 var(--font-jetbrains), monospace; }
 .crux-sql th, .crux-sql td { padding: 5px 9px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.crux-sql th { position: sticky; top: 0; background: rgba(28, 25, 23, 0.95); }
+.crux-sql th { position: sticky; top: 0; background: var(--card); }
 @media (max-width: 720px) { .crux-code-panel { left: 8px; right: 8px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); } }
 
 /* Case results (components/code-run-block.tsx): LeetCode-style verdicts under chat code blocks and in the Code panel */
@@ -88,3 +88,8 @@ html[data-motion="off"] .crux-code-panel { animation: none; }
 .crux-case-tab[data-v="accepted"]::before { content: "\2713 "; color: oklch(0.72 0.17 150); }
 .crux-case-tab[data-v="wrong_answer"]::before, .crux-case-tab[data-v="runtime_error"]::before, .crux-case-tab[data-v="time_limit"]::before { content: "\2717 "; color: var(--destructive); }
 .crux-case-label { color: var(--muted-foreground); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* The Rooms page: the same cards, on the wallpaper. */
+.crux-rooms-page { display: grid; gap: 14px; max-width: 720px; }
+.crux-rooms-page .crux-room-card { background: color-mix(in srgb, var(--card) 86%, transparent); box-shadow: var(--crux-shadow); backdrop-filter: blur(14px) saturate(1.2); padding: 18px; }
+.crux-rooms-page .crux-room-notice { background: var(--card); }

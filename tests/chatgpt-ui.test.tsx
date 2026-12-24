@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test, afterEach } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { useModelCatalog, catalogLimits } from "../components/model-picker.tsx";
 import { useZeroKeys, useStrongKeyless } from "../components/setup-cta.tsx";
 import { notifySettingsSaved } from "../components/settings-signal.ts";
@@ -14,7 +15,7 @@ import { graphCostSummary as foldGraphCostSummary, type CostSummaryInput } from 
 const graphCostSummary = (input: CostSummaryInput) => foldGraphCostSummary(input, () => null);
 import type { ModelCatalogResponse, ChatGPTStatus } from "../src/core/index.ts";
 const dom = parseHTML("<html><body></body></html>");
-Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, localStorage: { getItem: () => null, setItem() {} } });
+Object.assign(globalThis, { self: globalThis, window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true, localStorage: { getItem: () => null, setItem() {} } });
 const originalFetch = globalThis.fetch;
 let root: Root | undefined, host: HTMLDivElement | undefined;
 function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve }; }
@@ -27,6 +28,8 @@ function Reader({ id }: { id: string }) {
  snapshots[id] = { catalog, zero: useZeroKeys(), strong: useStrongKeyless() };
  return <span data-testid={id}>{catalog ? [...catalogLimits(catalog).keys()].join(",") : "unavailable"}</span>;
 }
+const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} } as never;
+const App = ({ children }: { children: React.ReactNode }) => <AppRouterContext.Provider value={router}><SidebarProvider>{children}</SidebarProvider></AppRouterContext.Provider>;
 async function mount(children: React.ReactNode) { host = document.createElement("div"); document.body.append(host); root = createRoot(host); await act(async () => root!.render(children)); }
 afterEach(async () => { await act(async () => root?.unmount()); host?.remove(); root = undefined; host = undefined; globalThis.fetch = originalFetch; delete window.lh; snapshots = {}; });
 
@@ -67,17 +70,17 @@ test("root-lifetime safe bridge publishes with Connections unmounted; commands/p
  const safe: ChatGPTStatus = { available: true, pending: false, allowBackgroundUse: false, activeId: "a", accounts: [{ id: "a", email: "dummy@example.invalid", registration: "oaiapp_dummy", connected: true, planEnabled: true }], error: null };
  window.lh = { expandWindow() {}, chatgpt: { status: async () => safe, login: async () => safe, cancel: async () => safe, select: async () => safe, disconnect: async () => safe, logout: async () => safe, consent: async () => safe, onChange: (cb) => { subscriptions++; pushes.push(cb); return () => { unsubscriptions++; pushes = pushes.filter((c) => c !== cb); }; } } };
  globalThis.fetch = async (input) => { assert.equal(input, "/api/models"); fetches++; return Response.json(body(`model-${fetches}`)); };
- await mount(<SidebarProvider><Reader id="root" /></SidebarProvider>);
+ await mount(<App><Reader id="root" /></App>);
  assert.equal(subscriptions, 1);
  const before = fetches;
  await act(async () => { for (const callback of pushes) callback(); });
  assert.equal(fetches, before + 1);
- await act(async () => root!.render(<SidebarProvider><Reader id="root" /><ChatGPTUIProvider><ChatGPTConnection /></ChatGPTUIProvider></SidebarProvider>));
+ await act(async () => root!.render(<App><Reader id="root" /><ChatGPTUIProvider><ChatGPTConnection /></ChatGPTUIProvider></App>));
  assert.equal(subscriptions, 2);
  const mounted = fetches;
  await act(async () => { for (const callback of pushes) callback(); });
  assert.equal(fetches, mounted + 1, "one global publisher even when panel also reads pushed status");
- await act(async () => root!.render(<SidebarProvider><Reader id="root" /></SidebarProvider>));
+ await act(async () => root!.render(<App><Reader id="root" /></App>));
  assert.equal(unsubscriptions, 1);
  await act(async () => { for (const callback of pushes) callback(); });
  assert.equal(fetches, mounted + 2);

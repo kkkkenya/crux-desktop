@@ -19,6 +19,7 @@ it("keyless settings keep Research interactive while search-engine setup retains
 		"/api/settings/prompts": { prober: [], teacher: [], practice: [] },
 	};
 	for (const [key, value] of Object.entries({
+		self: globalThis,
 		window: dom.window,
 		document: dom.document,
 		navigator: globals.navigator ?? { userAgent: "", platform: "" },
@@ -60,7 +61,7 @@ it("keyless settings keep Research interactive while search-engine setup retains
 		assert.ok(engine.className.includes("cursor-not-allowed"), "search engine preference retains its own key gate");
 		act(() => { engine.click(); });
 		assert.equal(document.querySelector('[data-testid="search-engine-menu"]'), null, "keyless engine preference does not open");
-		assert.ok(document.querySelector('[data-testid="search-engine-row"]')?.textContent?.includes(reason));
+		assert.ok(document.querySelector('[data-testid="search-engine-row"]')?.textContent?.includes("Add a search key first"));
 	} finally {
 		act(() => { root.unmount(); });
 		for (const [key, descriptor] of previous) {
@@ -83,6 +84,7 @@ it(`a ${label}-only key enables the engine menu and selecting ${label} saves the
 		"/api/settings/prompts": { prober: [], teacher: [], practice: [] },
 	};
 	for (const [key, value] of Object.entries({
+		self: globalThis,
 		window: dom.window,
 		document: dom.document,
 		navigator: globals.navigator ?? { userAgent: "", platform: "" },

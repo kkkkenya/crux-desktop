@@ -10,6 +10,16 @@ interface SessionCreation {
 	sourceDocuments?: readonly File[];
 }
 
+/** What Home sends to start a session. Topics picked on the map go with either kind; files only make sense for a lesson. */
+export function sessionRequest(title: string, mode: "teach" | "practice", picks: readonly { id: string; name: string; statement: string }[] = [], documents: readonly File[] = []): SessionCreation {
+	return {
+		title: title.trim(),
+		...(mode === "practice" ? { kind: "practice" as const } : {}),
+		...(picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
+		...(mode === "teach" && documents.length > 0 ? { sourceDocuments: documents } : {}),
+	};
+}
+
 /** Per source-composer instance. Retain a successful creation if storage
  * fails, so an unchanged retry does not create another empty session.
  * Changed text/context/settings is a different start, not a stale title.

@@ -113,7 +113,7 @@ export function CruxUpdates() {
 			)}
 			{welcome !== "off" && (
 				<div data-testid="crux-welcome" onClick={leave} aria-hidden="true"
-					className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center bg-[#120e0c] transition-opacity duration-[450ms] ${welcome === "leaving" ? "opacity-0" : "opacity-100"}`}>
+					className={`fixed inset-0 z-[70] flex cursor-pointer items-center justify-center crux-welcome transition-opacity duration-[450ms] ${welcome === "leaving" ? "opacity-0" : "opacity-100"}`}>
 					<video src="/crux-logo.mp4" autoPlay muted playsInline onEnded={leave} onError={leave} className="h-full max-h-[70vh] w-full max-w-[1200px] object-contain" />
 				</div>
 			)}

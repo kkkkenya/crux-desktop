@@ -1,11 +1,7 @@
-import { redirect } from "next/navigation";
+import { SettingsPage } from "@/components/settings/settings-page";
 
-/**
- * The settings surface graduated into a centered dialog over the app
- * (settings-app wave, 2026-09-20 — owner decision: modal-only, no page).
- * The URL stays routed but redirects: nothing should land on a dead
- * page; the dialog opens via the sidebar row or mod+,.
- */
-export default function SettingsPage() {
-	redirect("/chat/new");
+/** /settings, or one of its pages: /settings?section=advanced. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+	const { section, row } = await searchParams;
+	return <SettingsPage section={typeof section === "string" ? section : undefined} row={typeof row === "string" ? row : undefined} />;
 }

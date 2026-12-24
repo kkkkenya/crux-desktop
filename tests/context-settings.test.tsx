@@ -21,7 +21,7 @@ it("shows account-specific default, maximum and effective compaction for the sel
 		"/api/settings/prompts": { prober: [], teacher: [], practice: [] },
 	};
 	for (const [key, value] of Object.entries({
-		window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement,
+		self: globalThis, window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement,
 		CustomEvent: dom.window.CustomEvent, IS_REACT_ACT_ENVIRONMENT: true,
 		navigator: globals.navigator ?? { userAgent: "", platform: "" },
 		fetch: async (url: string) => new Response(JSON.stringify(bodies[url])),
@@ -38,7 +38,7 @@ it("shows account-specific default, maximum and effective compaction for the sel
 		const row = document.querySelector<HTMLElement>('[data-testid="context-window-row"]')!;
 		assert.match(row.textContent ?? "", /Account default 500000; maximum 872000/);
 		assert.equal(document.querySelector<HTMLInputElement>('[data-testid="input-context-window"]')?.placeholder, "500000");
-		assert.match(document.querySelector('[data-testid="compaction-row-threshold"]')?.textContent ?? "", /483616 tok effective for Sol/);
+		assert.match(document.querySelector('[data-testid="compaction-row-threshold"]')?.textContent ?? "", /483616 tokens for Sol/);
 		const select = document.querySelector<HTMLSelectElement>('[data-testid="context-model"]')!;
 		await act(async () => {
 			Object.defineProperty(select, "value", { configurable: true, writable: true, value: "chatgpt:a:gpt-6-astra" });
@@ -46,7 +46,7 @@ it("shows account-specific default, maximum and effective compaction for the sel
 		});
 		assert.match(row.textContent ?? "", /Account default 272000; maximum 872000/);
 		assert.equal(document.querySelector<HTMLInputElement>('[data-testid="input-context-window"]')?.value, "872000");
-		assert.match(document.querySelector('[data-testid="compaction-row-threshold"]')?.textContent ?? "", /800000 tok effective for Astra/);
+		assert.match(document.querySelector('[data-testid="compaction-row-threshold"]')?.textContent ?? "", /800000 tokens for Astra/);
 	} finally {
 		act(() => root.unmount());
 		for (const [key, descriptor] of previous) {

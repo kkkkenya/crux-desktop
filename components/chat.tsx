@@ -70,6 +70,7 @@ import { PracticeDock } from "@/components/practice-dock";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { TopBar } from "@/components/top-bar";
+import { keepUnsent, loadUnsent, unsent, useOnLeave } from "@/components/unsent";
 import type { ArtifactPartProps, JobRecord, Phase3, QuestionAnswerData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
 import type { LhViewMessage } from "@/src/core";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
@@ -105,7 +106,8 @@ import { currentUserThinkingOpen, setAllUserThinkingOpen } from "@/components/th
  * deliberately narrower (~46rem centered) per the reference. Same ELEMENT,
  * same place — width polish only.
  */
-const COLUMN = "mx-auto w-full max-w-none px-6";
+/** Wide enough for demos and figures, narrow enough to read. */
+const COLUMN = "mx-auto w-full max-w-[56rem] px-6";
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 // The DOCK container's fixed width (46rem) and the plan marginalia's
 // geometry (owner, plan-placement round): the bare diagram sits in the
@@ -558,14 +560,14 @@ export function Chat({
 	useLayoutEffect(() => {
 		// Different calls never share a draft; a failed submission of THIS
 		// call restores the reading channel alongside the form's snapshot.
-		const value = pendingQuestionId ? questionDraft(pendingQuestionId)?.readingThinking ?? "" : "";
+		const value = pendingQuestionId ? questionDraft(pendingQuestionId)?.readingThinking ?? unsent(chatId, pendingQuestionId).reading ?? "" : "";
 		readingThinkingRef.current = value;
 		setReadingThinkingSeed((previous) =>
 			previous.questionId === pendingQuestionId && previous.value === value
 				? previous
 				: { questionId: pendingQuestionId, value, revision: previous.revision + 1 },
 		);
-	}, [pendingQuestionId, questionDraft]);
+	}, [chatId, pendingQuestionId, questionDraft]);
 
 	// The phase at every message (one linear fold): the transcript draws a
 	// color-coded dotted divider at each boundary; the header chip reads the
@@ -576,11 +578,33 @@ export function Chat({
 	/* The composer draft ref is synchronous, so sends and dictation flushes
 	 * read the latest text without a parent render per input event. Explicit
 	 * resets still bump a revision so the local field can sync. */
-	const textRef = useRef("");
+	const textRef = useRef(unsent(chatId, "message").text ?? "");
+	/* Leaving for another page keeps what was typed. An opening message still on its way out is not a draft. */
 	const applyText = useCallback((v: string) => {
 		textRef.current = v;
 		setComposerDraftRevision((revision) => revision + 1);
 	}, []);
+	const [broughtBack, setBroughtBack] = useState(false);
+	const cameBack = useRef(false);
+	/* The empty box drawn before the saved answer was read is on its way out: it has nothing to keep. */
+	const keepPart: typeof keepUnsent = (...part) => { if (broughtBack || !cameBack.current) keepUnsent(...part); };
+	useEffect(() => { // first, so that what comes back is there before anything is kept again
+		if (!loadUnsent(chatId)) return;
+		const text = unsent(chatId, "message").text;
+		if (text && !textRef.current) applyText(text);
+		const reading = pendingQuestionId ? unsent(chatId, pendingQuestionId).reading : "";
+		if (reading && !readingThinkingRef.current) {
+			readingThinkingRef.current = reading;
+			setReadingThinkingSeed((previous) => ({ questionId: pendingQuestionId, value: reading, revision: previous.revision + 1 }));
+		}
+		cameBack.current = true;
+		setBroughtBack(true);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the session opens
+	}, []);
+	useOnLeave(() => {
+		keepUnsent(chatId, "message", { text: textRef.current === openingDraftRef.current ? "" : textRef.current });
+		if (pendingQuestionId) keepUnsent(chatId, pendingQuestionId, { reading: readingThinkingRef.current });
+	});
 	const recordComposerText = useCallback((v: string) => {
 		textRef.current = v;
 	}, []);
@@ -1334,8 +1358,8 @@ export function Chat({
 		    chip) spans from the left sidebar's edge to the panel's edge. The
 		    dock overlays the column bottom (outside the scroller); a spacer in
 		    the transcript reserves its height. */}
-		<div className="flex h-dvh">
-			<div className="flex min-w-0 flex-1 flex-col">
+		<div className="flex h-dvh gap-2.5 p-2.5">
+			<div className="crux-sheet flex min-w-0 flex-1 flex-col">
 				{/* The top bar is its own block (owner, top-fade round 4): in flow
 				    above the scroller on the plain page background — no gradient. Its
 				    bottom outline (border-b border-border) matches the one that
@@ -1422,9 +1446,9 @@ export function Chat({
 								blurAfterPointerClick(e);
 								setPlanOpen(true);
 							}}
-							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-muted-foreground transition-colors hover:border-border hover:text-foreground"
 						>
-							<WaypointsIcon className="size-3.5 text-primary" aria-hidden />
+							<WaypointsIcon className="size-3.5 text-wall" aria-hidden />
 							Plan
 						</button>
 </Hint>
@@ -1436,9 +1460,9 @@ export function Chat({
 							data-testid="notes-chip"
 							aria-pressed={notesOpen}
 							onClick={(e) => { blurAfterPointerClick(e); setNotesOpen(!notesOpen); }}
-							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground aria-pressed:border-primary/60 aria-pressed:text-foreground"
+							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border/80 px-2 py-0.5 text-xs font-semibold first-letter:uppercase text-muted-foreground transition-colors hover:border-border hover:text-foreground aria-pressed:border-wall/60 aria-pressed:text-foreground"
 						>
-							<NotebookPenIcon className="size-3.5 text-primary" aria-hidden />
+							<NotebookPenIcon className="size-3.5 text-wall" aria-hidden />
 							Notes
 						</button>
 					</Hint>
@@ -1467,7 +1491,7 @@ export function Chat({
 							data-testid="phase-chip"
 							data-phase="practice"
 							aria-hidden="true"
-							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-semibold first-letter:uppercase text-muted-foreground"
 						>
 							<DumbbellIcon className="size-3" />
 							Practice
@@ -1534,7 +1558,7 @@ export function Chat({
 													<div
 														key={pi}
 														data-testid="practice-next-line"
-														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground"
+														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-semibold first-letter:uppercase text-muted-foreground"
 													>
 														<ArrowRightIcon className="size-3" />
 														{(part.data as { label?: string } | null)?.label ?? "Next problem"}
@@ -1591,12 +1615,12 @@ export function Chat({
 										    inset (the band is the authorship mark against the agent's
 										    transparent prose). The "You" label stays — one register
 										    with the thinking labels. */
-										className="my-2 w-full border-l-[calc(3ch-14px)] border-muted-foreground/30 bg-card py-1 pl-[14px] pr-4 font-ui text-xs"
+										className="my-2 w-full border-l-[calc(3ch-14px)] border-wall/50 bg-muted/60 py-1.5 pl-[14px] rounded-r-lg pr-4 font-ui text-xs"
 									>
 												{/* The rail GROUPS (owner round 4, 2026-10-05): the YOU heading
 												    sits INSIDE the rail, same mono-xs register and same 1ch
 												    rail as the thinking rows — one quote geometry. */}
-												<div className="font-medium uppercase tracking-wide text-muted-foreground">You</div>
+												<div className="font-semibold first-letter:uppercase text-muted-foreground">You</div>
 												<div className="lh-prose whitespace-pre-wrap text-foreground">
 													<PathText text={m.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n")} />
 												</div>
@@ -1743,16 +1767,16 @@ export function Chat({
 						    the THINKING placeholder by construction (the gate sits
 						    BEFORE beginTurn; the settle kick runs after endTurn). */}
 							{compacting && (
-								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								<span className="flex items-center gap-2 font-ui text-xs font-semibold first-letter:uppercase text-muted-foreground">
 									<BrailleSpinner label="Compacting context" />
-									<Shimmer duration={1}>COMPACTING CONTEXT…</Shimmer>
+									<Shimmer duration={1}>Compacting context…</Shimmer>
 								</span>
 							)}
 							{(status === "submitted" || turnInFlight) && (
-								<span className="flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">
+								<span className="flex items-center gap-2 font-ui text-xs font-semibold first-letter:uppercase text-muted-foreground">
 									<BrailleSpinner label="Thinking" />
 									<Shimmer duration={1}>
-										THINKING…
+										Thinking…
 									</Shimmer>
 								</span>
 							)}
@@ -1790,8 +1814,11 @@ export function Chat({
 				    height morph (typing, a question growing the band, the
 				    fold) and NEVER overlaps the composer. */}
 				<DockOverlay
+					key={broughtBack ? "back" : "first"} // a question reads its saved answer when it is first drawn
 					pending={pending}
-					initialQuestionDraft={pending ? questionDraft(pending.key)?.form : undefined}
+					initialQuestionDraft={pending ? questionDraft(pending.key)?.form ?? unsent(chatId, pending.key).form : undefined}
+					onLeavePractice={(key, text) => keepPart(chatId, key, { text })}
+					onLeaveQuestion={(form) => { if (pending) keepPart(chatId, pending.key, { form }); }}
 					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
 					practice={activeProblem}
 					compactionRunning={compacting}
@@ -1823,9 +1850,9 @@ export function Chat({
 										type="button"
 										data-testid="setup-cta"
 										onClick={() => setSetupOpen(true)}
-										className="rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
+										className="rounded-full border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer"
 									>
-										Set up your models
+										Choose your models
 									</button>
 								</div>
 							)
@@ -2041,6 +2068,8 @@ function DockOverlay({
 	pending,
 	initialQuestionDraft,
 	onSaveQuestionDraft,
+	onLeavePractice,
+	onLeaveQuestion,
 	practice,
 	compactionRunning,
 	onSubmitThinking,
@@ -2068,6 +2097,8 @@ function DockOverlay({
 	pending: ReturnType<typeof pendingQuestionOf>;
 	initialQuestionDraft?: QuestionFormDraft;
 	onSaveQuestionDraft: (draft: QuestionFormDraft) => void;
+	onLeavePractice: (key: string, text: string) => void;
+	onLeaveQuestion: (draft: QuestionFormDraft) => void;
 	/** Compaction running for this chat (round 14) — the docks' submit
 	 *  affordance gate (the server's registry is the real one). */
 	compactionRunning: boolean;
@@ -2473,8 +2504,8 @@ function DockOverlay({
 
 	return (
 		<div className="pointer-events-none absolute inset-x-0 bottom-0" style={{ right: sbInset }}>
-			<div className="h-24 bg-gradient-to-t from-background via-background/85 to-transparent" />
-			<div ref={blockRef} className="relative bg-background pb-5">
+			<div className="h-24 bg-gradient-to-t from-card via-card/85 to-transparent" />
+			<div ref={blockRef} className="relative bg-card pb-4">
 				<div className={DOCK}>
 					<div ref={viewportRef} data-dock-viewport="" className="pointer-events-auto">
 					<div ref={bodyRef}>
@@ -2526,6 +2557,7 @@ function DockOverlay({
 									onSubmit={onSubmitAnswer}
 									initialDraft={initialQuestionDraft}
 									onSaveDraft={onSaveQuestionDraft}
+									onLeave={onLeaveQuestion}
 									onEscape={dictationCancel}
 									dictationClaim={!revealPending}
 									compactionRunning={compactionRunning}
@@ -2541,6 +2573,8 @@ function DockOverlay({
 										void suppressFoldDuringReveal();
 									}}
 									onSubmit={onSubmitThinking}
+									initialThinking={unsent(chatId, practice.toolCallId).text}
+									onLeave={(text) => onLeavePractice(practice.toolCallId, text)}
 									onEscape={dictationCancel}
 									compactionRunning={compactionRunning}
 								/>
