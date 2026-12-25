@@ -41,6 +41,11 @@ export function materialPathFor(sourceId: string, text: string): string {
 	return path.join(PATHS.materials, `${sourceId}-${createHash("sha256").update(text).digest("hex").slice(0, 10)}.md`);
 }
 
+/** Where a PDF's own file is kept for the page view: materials/originals, keyed by its bytes like the text above. */
+function originalPathFor(sourceId: string, bytes: Uint8Array): string {
+	return path.join(PATHS.materials, "originals", `${sourceId}-${createHash("sha256").update(bytes).digest("hex").slice(0, 10)}.pdf`);
+}
+
 /** A staged document: the record's reference plus the converted text (the
  *  in-memory handoff to the background extraction; only the SourceDocumentRef
  *  fields persist on the chat record). */
@@ -58,6 +63,7 @@ export interface StagedDocument extends SourceDocumentRef {
  *  creation — the route must not mint a session missing its curriculum. */
 export async function stageSessionDocuments(files: readonly File[]): Promise<{ ok: true; documents: StagedDocument[] } | { ok: false; error: string }> {
 	const staged: StagedDocument[] = [];
+	const originals = new Map<string, Uint8Array>();
 	const seen = new Set<string>();
 	for (const file of files) {
 		// Same name rule as the notes import (lib/notes-import-limits): a
@@ -68,10 +74,19 @@ export async function stageSessionDocuments(files: readonly File[]): Promise<{ o
 		const notes = await readNotesFile(file);
 		if (notes.kind === "refused") return { ok: false, error: `${file.name}: ${notes.error}` };
 		seen.add(file.name);
-		staged.push({ sourceId: sourceIdForFile(file.name), name: file.name, path: materialPathFor(sourceIdForFile(file.name), notes.text), text: notes.text });
+		const sourceId = sourceIdForFile(file.name);
+		const doc: StagedDocument = { sourceId, name: file.name, path: materialPathFor(sourceId, notes.text), text: notes.text };
+		if (notes.pdf) {
+			const bytes = new Uint8Array(await file.arrayBuffer()); // read again: the converter may have taken the first copy
+			doc.originalPath = originalPathFor(sourceId, bytes);
+			originals.set(doc.originalPath, bytes);
+		}
+		staged.push(doc);
 	}
 	fs.mkdirSync(PATHS.materials, { recursive: true });
 	for (const doc of staged) fs.writeFileSync(doc.path, doc.text, "utf-8");
+	if (originals.size > 0) fs.mkdirSync(path.join(PATHS.materials, "originals"), { recursive: true });
+	for (const [file, bytes] of originals) fs.writeFileSync(file, bytes);
 	return { ok: true, documents: staged };
 }
 

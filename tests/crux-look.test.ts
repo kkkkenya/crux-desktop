@@ -109,6 +109,12 @@ describe("tokens", () => {
 	it("diagrams follow the look", () => { assert.doesNotMatch(code("components/mermaid-render.ts"), /theme: "dark",/); });
 });
 
+describe("words read as written", () => {
+	it("the app font does not turn (c) into a copyright sign", () => {
+		assert.match(strip(read("app/globals.css")), /\nbody \{[^}]*font-variant-ligatures: no-common-ligatures;/);
+	});
+});
+
 describe("animations are all kept", () => {
 	const names = cssFiles.flatMap((f) => [...strip(read(`app/${f}`)).matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]!));
 	it("every keyframe from before the new look still exists", () => {

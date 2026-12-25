@@ -183,3 +183,27 @@ it("two sessions each given CAT 1.pdf with different bytes get different staged 
 		extraction.importNotes = original;
 	}
 });
+
+it("a PDF's own file is kept, so the side panel and the page links open the real page", async () => {
+	const { GET: LIST } = await import("../app/api/chats/[id]/documents/route.ts");
+	const { GET: ORIGINAL } = await import("../app/api/chats/[id]/documents/[index]/original/route.ts");
+	const original = extraction.importNotes;
+	extraction.importNotes = async () => ({ nodes: 0, chains: 0 });
+	try {
+		const make = (words: string) => tinyPdf([{ runs: [{ text: words, x: 72, y: 700, size: 12 }] }]);
+		const first = make("Torsion of shafts"), second = make("Bending of beams");
+		const a = await createdId(await POST(multipartCreate("First", [new File([first as BlobPart], "Notes.PDF"), new File(["# Typed"], "typed.md")])));
+		const b = await createdId(await POST(multipartCreate("Second", [new File([second as BlobPart], "Notes.PDF")])));
+		const req = new Request("http://test/api");
+		const { documents } = await (await LIST(req, { params: Promise.resolve({ id: a }) })).json() as { documents: { original?: string }[] };
+		assert.deepEqual(documents.map((d) => d.original), ["pdf", undefined], "the PDF is kept; typed notes have no page view");
+		for (const [id, bytes] of [[a, first], [b, second]] as const) {
+			const got = await ORIGINAL(req, { params: Promise.resolve({ id, index: "0" }) });
+			assert.equal(got.status, 200);
+			assert.equal(got.headers.get("content-type"), "application/pdf");
+			assert.deepEqual(new Uint8Array(await got.arrayBuffer()), new Uint8Array(bytes), "byte for byte, each session its own file");
+		}
+	} finally {
+		extraction.importNotes = original;
+	}
+});

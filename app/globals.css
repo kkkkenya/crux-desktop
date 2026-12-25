@@ -212,6 +212,7 @@ body {
 	background: transparent;
 	color: var(--color-foreground);
 	font-family: var(--font-ui);
+	font-variant-ligatures: no-common-ligatures; /* Manrope draws "(c)" as a copyright sign, so "Q5(c)" read wrong */
 }
 
 /* Teaching prose (the markdown renderer's container gets .lh-prose):
