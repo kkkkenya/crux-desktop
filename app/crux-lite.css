@@ -1,0 +1,22 @@
+/* Low-resource mode (html[data-lite="on"]): drop moving wallpaper layers, grain, blur and motion. */
+html[data-lite="on"] .wallpaper .wl,
+html[data-lite="on"] .wallpaper::after {
+	display: none;
+}
+
+html[data-lite="on"] *,
+html[data-lite="on"] *::before,
+html[data-lite="on"] *::after {
+	backdrop-filter: none !important;
+	animation: none !important;
+	transition: none !important;
+}
+
+/* Solid surfaces replace translucent blur so text stays readable over the still wallpaper. */
+html[data-lite="on"] .crux-glass,
+html[data-lite="on"] .crux-card,
+html[data-lite="on"] .crux-panel,
+html[data-lite="on"] .crux-rail,
+html[data-lite="on"] .crux-rooms-page .crux-room-card {
+	background: var(--card);
+}

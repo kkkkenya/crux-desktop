@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { fuzzyScore } from "@/src/core";
+
+export interface SearchMenuGroup {
+	key: string;
+	label: string;
+	rank: number;
+}
 
 /** The model picker's search, arrow-walk, row styling and scrolling machine.
  * Models and dictation languages supply only their catalog and row content.
  * The caller owns the shared MenuShell and dismissal behavior. */
 export function SearchMenuList<T>({
-	items, itemKey, searchTerms, compare, prioritize, isSelected, onPick, renderItem,
+	items, itemKey, searchTerms, compare, prioritize, groupOf, groupTestid, isSelected, onPick, renderItem,
 	searchTestid, listTestid, optionTestid, placeholder, ariaLabel, loading, empty,
 	disabled = false,
 }: {
@@ -19,6 +25,10 @@ export function SearchMenuList<T>({
 	 *  rest, fuzzy rank still deciding within each group (a stable partition,
 	 *  never a filter — nothing is hidden). */
 	prioritize?: (item: T) => boolean;
+	/** Optional section grouping: sorts by rank then label ahead of row order,
+	 *  and draws a heading before each section when more than one is present. */
+	groupOf?: (item: T) => SearchMenuGroup;
+	groupTestid?: string;
 	isSelected: (item: T) => boolean;
 	onPick: (item: T) => void;
 	renderItem: (item: T) => ReactNode;
@@ -42,16 +52,21 @@ export function SearchMenuList<T>({
 		listRef.current?.querySelector(`[data-idx="${menuIdx}"]`)?.scrollIntoView({ block: "nearest" });
 	}, [menuIdx]);
 
-	const results = (items ?? [])
-		.map((item) => ({ item, score: fuzzyScore(query, ...searchTerms(item)) }))
+	const entries = (items ?? [])
+		.map((item) => ({ item, score: fuzzyScore(query, ...searchTerms(item)), group: groupOf?.(item) }))
 		.filter((result) => result.score !== null)
 		.sort(
 			(a, b) =>
+				(a.group && b.group
+					? (a.group.rank - b.group.rank) || a.group.label.localeCompare(b.group.label) || a.group.key.localeCompare(b.group.key)
+					: 0) ||
 				(prioritize ? Number(prioritize(b.item)) - Number(prioritize(a.item)) : 0) ||
 				b.score! - a.score! ||
 				(compare?.(a.item, b.item) ?? 0),
-		)
-		.map(({ item }) => item);
+		);
+	const results = entries.map(({ item }) => item);
+	// Headings only help when rows come from more than one group.
+	const showGroups = Boolean(groupOf) && new Set(entries.map((entry) => entry.group!.key)).size > 1;
 
 	return <>
 		<input
@@ -85,18 +100,32 @@ export function SearchMenuList<T>({
 		{!items && loading && <div className="px-2 py-3 text-center text-muted-foreground">{loading}</div>}
 		{items && results.length === 0 && <div className="px-2 py-3 text-center text-muted-foreground">{empty}</div>}
 		<ul ref={listRef} data-testid={listTestid} className="flex max-h-72 flex-col overflow-y-auto px-1">
-			{results.map((item, i) => <li key={itemKey(item)}>
-				<button
-					type="button"
-					data-testid={optionTestid(item)}
-					data-idx={i}
-					disabled={disabled}
-					onClick={() => onPick(item)}
-					className={`flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted ${
-						i === menuIdx ? "bg-accent/40 ring-1 ring-inset ring-border" : ""
-					}${isSelected(item) && i !== menuIdx ? " bg-muted/60" : ""}`}
-				>{renderItem(item)}</button>
-			</li>)}
+			{entries.map(({ item, group }, i) => {
+				const showHeading = showGroups && group && (i === 0 || entries[i - 1]!.group!.key !== group.key);
+				return <Fragment key={itemKey(item)}>
+					{showHeading && (
+						<li
+							role="presentation"
+							data-testid={groupTestid}
+							className={`${i === 0 ? "pt-1" : "mt-2 pt-1"} select-none px-2 pb-0.5 text-[11px] font-semibold text-muted-foreground`}
+						>
+							{group.label}
+						</li>
+					)}
+					<li>
+						<button
+							type="button"
+							data-testid={optionTestid(item)}
+							data-idx={i}
+							disabled={disabled}
+							onClick={() => onPick(item)}
+							className={`flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted ${
+								i === menuIdx ? "bg-accent/40 ring-1 ring-inset ring-border" : ""
+							}${isSelected(item) && i !== menuIdx ? " bg-muted/60" : ""}`}
+						>{renderItem(item)}</button>
+					</li>
+				</Fragment>;
+			})}
 		</ul>
 	</>;
 }

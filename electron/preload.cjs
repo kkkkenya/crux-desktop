@@ -150,6 +150,7 @@ contextBridge.exposeInMainWorld("lh", {
 		},
 	},
 	setLook: (dark) => ipcRenderer.send("lh:look", dark === true),
+	setLite: (on) => ipcRenderer.send("lh:lite", on === true),
 	expandWindow: () => ipcRenderer.send("lh:expand-window"),
 	onZoom: (cb) => {
 		const listener = (_event, factor) => cb(factor);

@@ -51,6 +51,9 @@ export function LookSection({ appearance, onSectionChange }: {
 			<SettingsRow label="Moving wallpaper" testid="row-wallpaper-motion">
 				<Toggle checked={look.motion} label="moving wallpaper" onChange={look.setMotion} />
 			</SettingsRow>
+			<SettingsRow label="Low-resource mode" testid="row-lite" hint="No moving wallpaper, blur or animation. Restart Crux to save the most memory">
+				<Toggle checked={look.lite} label="low-resource mode" onChange={look.setLite} />
+			</SettingsRow>
 			<SettingsRow label="Reading size" hint="Lessons, notes and what you type" testid="row-prose-size">
 				<ThinSelect value={String(size)} ariaLabel="Reading size" testid="select-prose-size"
 					onChange={(value) => onSectionChange({ ...appearance, proseFontSize: Number(value) })}>

@@ -89,6 +89,8 @@ html[data-theme="dark"][data-wp="ember"] {
 .wallpaper .wl2 { background: var(--wp-m2); animation: var(--wp-a2); inset: var(--wp-i2, -260px); transform-origin: var(--wp-o2, 50% 50%); }
 .wallpaper::after { content: ""; position: absolute; inset: 0; opacity: var(--grain); background-image: var(--noise); mix-blend-mode: overlay; }
 html[data-motion="off"] .wallpaper .wl { animation: none; }
+/* Pause the moving layers where they are while the window is unused, so the compositor stays idle. */
+html[data-rest="on"] .wallpaper .wl { animation-play-state: paused; }
 @keyframes crux-drift1 { to { transform: translate3d(-50px, -30px, 0); } }
 @keyframes crux-drift2 { to { transform: translate3d(45px, 35px, 0); } }
 @keyframes crux-rise { to { transform: translate3d(0, -260px, 0); } }

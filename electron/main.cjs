@@ -36,6 +36,7 @@ const { ownPort } = require("./own-port.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { createCruxHub, cruxControl, attachCruxChild } = require("./crux-hub.cjs");
 const { chromeColors, overlayColors, readLook, writeLook } = require("./crux-chrome.cjs");
+const { readLite, writeLite, serverNodeArgs, applyLite } = require("./crux-lite.cjs");
 const { activePatch, cleanOld, disablePatch } = require("./crux-patch.cjs");
 const desk = require("./hub-desk.cjs");
 const { createRemoteSwitch, createPhones, createRemoteServer, hasCloudflared, downloadCloudflared, startTunnel, CLOUDFLARED_MB, PREFIX: REMOTE_PREFIX } = require("./crux-remote.cjs");
@@ -64,6 +65,7 @@ const CRUX_UPDATES = false;
 app.setName(PRODUCT_NAME);
 const AUTH_FILE = () => path.join(app.getPath("userData"), "auth.json");
 const DATA_DIR = () => path.join(app.getPath("userData"), "data");
+const liteFile = () => path.join(app.getPath("userData"), "crux-lite.json");
 
 /** The packaged standalone server (extraResources → Resources/server).
  *  In dev LH_DEV_URL short-circuits everything: no spawn, no packaging —
@@ -130,6 +132,8 @@ if (process.argv.includes("--browser-service")) {
 	if (process.env.LH_DEV_URL) {
 		app.setPath("userData", `${app.getPath("userData")}-dev`);
 	}
+	// Memory-saving Chromium switches must land before app.whenReady().
+	applyLite(app, readLite(liteFile()));
 
 	// The whole normal boot — lock included — lives in this else: a helper is
 	// a SECOND instance of this very binary on purpose (the running app owns
@@ -224,13 +228,14 @@ function log(line) {
 
 function startServer(port) {
 	return new Promise((resolve, reject) => {
+		const nodeArgs = serverNodeArgs(readLite(liteFile()));
 		const child = spawn(
 			process.execPath,
 			// Only the macOS backend needs this: Next's native title setter
 			// otherwise checks this Node-mode process in as a foreground app.
 			process.platform === "darwin"
-				? ["--require", path.join(process.resourcesPath, "server-title-guard.cjs"), serverEntry()]
-				: [serverEntry()],
+				? [...nodeArgs, "--require", path.join(process.resourcesPath, "server-title-guard.cjs"), serverEntry()]
+				: [...nodeArgs, serverEntry()],
 			{
 				cwd: path.dirname(serverEntry()),
 				env: {
@@ -953,6 +958,12 @@ async function main() {
 		const colors = overlayColors(dark, process.platform);
 		win.setBackgroundColor(chromeColors(dark).color);
 		if (process.platform !== "darwin") win.setTitleBarOverlay(colors);
+	});
+	// Low-resource mode: saved here so the next start applies memory-saving flags before ready.
+	ipcMain.on("lh:lite", (event, on) => {
+		const win = BrowserWindow.fromWebContents(event.sender);
+		if (typeof on !== "boolean" || !trustedAppWindows.has(win) || !trustedSender(event, new URL(url).origin, BrowserWindow)) return;
+		writeLite(liteFile(), on);
 	});
 	ipcMain.on("lh:expand-window", (event) => {
 		const win = BrowserWindow.fromWebContents(event.sender);

@@ -21,6 +21,27 @@ import { formatTokens } from "@/components/usage-format";
 import { SearchMenuList } from "./search-menu-list";
 import { compareModelsBestFirst } from "@/components/model-rank";
 
+// Matches CRUX_PROVIDER in src/core/crux-models.ts (kept local because the
+// browser shell only imports from the @/src/core barrel).
+const CRUX_PROVIDER = "crux";
+
+function modelGroup(m: ModelCatalogEntry): { key: string; label: string; rank: number } {
+	if (m.provider === CRUX_PROVIDER) {
+		return { key: CRUX_PROVIDER, label: "Crux (hosted)", rank: 0 };
+	}
+	if (m.provider === ANTIGRAVITY_CLI_PROVIDER) {
+		return { key: ANTIGRAVITY_CLI_PROVIDER, label: "Antigravity (AGY) on this laptop", rank: 1 };
+	}
+	const sub = subscriptionLabel(`${m.provider}:${m.id}`);
+	if (sub) {
+		return { key: `sub:${sub}`, label: `${sub} subscription`, rank: 2 };
+	}
+	if (m.provider === CLAUDE_CODE_PROVIDER) {
+		return { key: CLAUDE_CODE_PROVIDER, label: "Claude Code on this laptop", rank: 2 };
+	}
+	return { key: m.provider, label: m.providerName || m.provider, rank: 2 };
+}
+
 function priceLabel(cost: ModelCatalogEntry["cost"]): string {
 	if (!cost) return "Unpriced";
 	const fmt = (n: number) => `$${n < 1 ? n.toFixed(2).replace(/0$/, "") : n.toFixed(2)}`;
@@ -67,10 +88,12 @@ export function ModelMenuList({
 			<SearchMenuList
 				items={visionItems}
 				itemKey={(m) => `${m.provider}/${m.id}`}
-				searchTerms={(m) => [m.provider, m.id, m.name]}
+				searchTerms={(m) => [m.provider, m.id, m.name, modelGroup(m).label]}
 				// Best models first, then older ones (components/model-rank.ts).
 				compare={compareModelsBestFirst(visionItems ?? [])}
 				prioritize={vision ? (m) => m.input.includes("image") : undefined}
+				groupOf={modelGroup}
+				groupTestid="model-group"
 				isSelected={(m) => m.id === effectiveId && m.provider === (effectiveProvider ?? m.provider)}
 				onPick={onPick}
 				searchTestid="model-search"
