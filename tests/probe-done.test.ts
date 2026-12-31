@@ -42,9 +42,9 @@ function newChat(title: string): string {
 
 const ASSESSMENT = {
 	strands: [
-		{ strand: "the derivative as a limit", assessment: "Floor: slope intuition. Ceiling: formal ε–δ." },
+		{ strand: "the derivative as a limit", can: "You can read a slope off a graph.", next: "We will turn that slope into a limit." },
 	],
-	summary: "Enter at the formal definition.",
+	steps: ["We start with the slope, because you already know it."],
 };
 
 /** A native assistant message carrying one tool call (the minimal fixture

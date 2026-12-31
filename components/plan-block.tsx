@@ -62,14 +62,12 @@ export const PAD_X = 16;
 export const NODE_W_MIN = 96;
 export const NODE_H = 44;
 
-// Width classes for the PROSE font (Source Sans 3 as shipped, text-xs
-// rendering at 11px): narrow stems and punctuation, wide m/w, caps +
-// digits, everything else. Rates least-squares-fitted against
-// getComputedTextLength() measurements of the live plan titles
-// (2026-10-07 smoke) — residuals land within ±4px per LINE, so
-// per-side padding reads as PAD_X ±2. A different reading font
-// (Appearance override) drifts the estimate slightly; accepted.
-const NARROW_CHARS = new Set(" ijltfr.,:;'!|()[]-\\");
+// Width classes for the PROSE font: Manrope, text-xs (12px), measured in a
+// browser on 2026-12-31. The rates used to be Source Sans's, which is about a
+// fifth narrower, so titles touched the edges of their boxes. A different
+// reading font (Appearance override) drifts the estimate slightly; accepted.
+const THIN_CHARS = new Set(" ijlI'|.,:;!");
+const NARROW_CHARS = new Set("tfr()[]-\\");
 const WIDE_CHARS = new Set("mwMW@");
 const CAP_DIGIT = /[A-Z0-9]/;
 
@@ -77,10 +75,11 @@ const CAP_DIGIT = /[A-Z0-9]/;
 export function estimateLineWidth(line: string): number {
 	let w = 0;
 	for (const ch of line) {
-		if (NARROW_CHARS.has(ch)) w += 3.1;
-		else if (WIDE_CHARS.has(ch)) w += 9.2;
-		else if (CAP_DIGIT.test(ch)) w += 6.0;
-		else w += 5.4;
+		if (THIN_CHARS.has(ch)) w += 2.9;
+		else if (NARROW_CHARS.has(ch)) w += 4.7;
+		else if (WIDE_CHARS.has(ch)) w += 10;
+		else if (CAP_DIGIT.test(ch)) w += 7.4;
+		else w += 6.9;
 	}
 	return w;
 }
@@ -436,33 +435,45 @@ export function edgePathD(
 	return edgeLine(pts) ?? "";
 }
 
-// ─── Status styling (the retired panel's color language, unchanged) ──────────
+// ─── What the colours mean ───────────────────────────────────────────────────
 
-// The simple look (owner, plan-graph round 4): rectangular boxes, white
-// outlines/arrows/text; no fill on visited, today's gray look on upcoming,
-// and the current node carries a faint yellow glow (a blurred yellow fill
-// bleeding over the edges). The IN-CHAT block is monochrome white instead
-// — no status language; the popup/window show the progression.
-const BOX: Record<PlanNodeStatus, string> = {
-	// 50%-opacity app background instead of true transparency: a routed
-	// edge passing behind the box composites UNDER the fill — dimmed to
-	// half, not shown straight through (owner, round 9).
-	visited: "fill-background/50 stroke-white",
-	current: "fill-background/50 stroke-white",
-	// The grayed-out not-yet-visited look stays as-is (owner).
-	upcoming: "fill-card stroke-border",
+// Colour says what a topic is FOR; the border and the tick say where the
+// learner is (owner, 2026-12-31: "different colors so that it means
+// something"). Every colour is a theme token: the outlines and arrows used to
+// be hard-coded white, so on a light theme the plan was a set of loose blocks.
+
+/** start = nothing in the plan comes before it; goal = nothing comes after. */
+export type PlanRole = "start" | "build" | "goal";
+
+export function planRoles(nodes: readonly { id: string }[], edges: ReadonlyArray<{ from: string; to: string }>): Map<string, PlanRole> {
+	const ids = new Set(nodes.map((n) => n.id));
+	const real = edges.filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to);
+	const into = new Set(real.map((e) => e.to)), out = new Set(real.map((e) => e.from));
+	return new Map(nodes.map((n) => [n.id, !out.has(n.id) ? "goal" : !into.has(n.id) ? "start" : "build"]));
+}
+
+const ROLE: Record<PlanRole, { label: string; tint: string; line: string; swatch: string }> = {
+	start: { label: "Start with these", tint: "fill-good/15", line: "stroke-good", swatch: "border-good bg-good/15" },
+	build: { label: "Builds on those", tint: "fill-link/5", line: "stroke-muted-foreground", swatch: "border-muted-foreground bg-link/5" },
+	goal: { label: "Where you are heading", tint: "fill-primary/30", line: "stroke-warn", swatch: "border-warn bg-primary/30" },
 };
-const TEXT: Record<PlanNodeStatus, string> = {
-	visited: "fill-white text-xs",
-	current: "fill-white text-xs font-medium",
-	upcoming: "fill-muted-foreground/80 text-xs",
-};
-// The in-chat block speaks the dock language now (owner, plan-hug
-// round 2026-10-07): boxes in the lighter background variant like
-// the composer/dock shells — but the outlines STAY white (owner
-// follow-up: the gray fill is good, white box edges).
-const MONO_BOX = "fill-card stroke-white";
-const MONO_TEXT = "fill-foreground text-xs";
+
+/** What the colours mean, in words. `live` adds the marks for progress. */
+export function PlanKey({ nodes, edges, live }: { nodes: readonly { id: string }[]; edges: ReadonlyArray<{ from: string; to: string }>; live?: boolean }) {
+	const used = new Set(planRoles(nodes, edges).values());
+	return (
+		<span data-testid="plan-key" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+			{(["start", "build", "goal"] as const).filter((r) => used.has(r)).map((r) => (
+				<span key={r} className="flex items-center gap-1.5">
+					<span aria-hidden className={cn("size-3 border", ROLE[r].swatch)} />
+					{ROLE[r].label}
+				</span>
+			))}
+			{live && <span>✓ covered</span>}
+			{live && <span>Thick border: you are here</span>}
+		</span>
+	);
+}
 
 /** The diagram itself: positioned nodes + bezier edges. Pure-ish render —
  *  every input is data, so SSR render tests pin the whole thing. The root
@@ -500,8 +511,8 @@ export function PlanDiagram({
 	 *  the popup's transform math depends on it; w-full inside the popup's
 	 *  shrink-to-fit wrapper resolved to the popup width and broke fit. */
 	naturalSize?: boolean;
-	/** The in-chat block's mode: every node white (fill-none, white stroke
-	 *  and text, no glow) — statuses never show in the transcript (owner). */
+	/** The in-chat block's mode: no progress marks — statuses never show in
+	 *  the transcript (owner). The colours for each topic's role stay. */
 	monochrome?: boolean;
 	/** Meet-fits the diagram inside a fixed box (h-full w-full — the svg's
 	 *  default preserveAspectRatio centers + contains the viewBox): the
@@ -510,6 +521,7 @@ export function PlanDiagram({
 	fill?: boolean;
 }) {
 	const layout = useMemo(() => blockLayout(nodes, edges), [nodes, edges]);
+	const roles = useMemo(() => planRoles(nodes, edges), [nodes, edges]);
 	// Pad only the full-extent render — the plan window's override viewBox is
 	// a deliberate viewport crop, and the popup keeps its own fit margins.
 	const pad = viewBoxOverride ? 0 : (padUnits ?? 0);
@@ -555,7 +567,7 @@ export function PlanDiagram({
 				>
 					{/* The owner's arrowhead. The mouth (x 27.2) sits at refX so the
 					    line ends AT the notch — the tip beyond it is solid fill. */}
-					<path d={ARROW_HEAD} className="fill-white" />
+					<path d={ARROW_HEAD} className="fill-muted-foreground" />
 				</marker>
 				{/* Same head, grayed — arrows into not-yet-visited nodes are
 				    grayed out like the nodes themselves (owner, round 6). */}
@@ -569,7 +581,7 @@ export function PlanDiagram({
 					markerUnits="userSpaceOnUse"
 					orient="auto"
 				>
-					<path d={ARROW_HEAD} className="fill-border" />
+					<path d={ARROW_HEAD} className="fill-muted-foreground/60" />
 				</marker>
 				{/* The current node's highlight: a faint yellow fill BLURRED so it
 				    bleeds out over the node's edges (owner). Generous filter region
@@ -592,11 +604,11 @@ export function PlanDiagram({
 					tx !== undefined && ty !== undefined
 						? { x: tx, y: ty, w: layout.nodeW.get(e.to) ?? NODE_W_MIN, h: layout.nodeH.get(e.to) ?? NODE_H }
 						: undefined;
-				// An arrow is white only when BOTH its ends are white (owner,
+				// An arrow is at full strength only when BOTH its ends are covered (owner,
 				// 2026-09-26): origin AND terminal covered — a gray box's outgoing
 				// arrows stay gray even when they point into covered territory
 				// (supersedes round 6's target-only rule); the in-chat block
-				// stays all-white.
+				// draws every arrow at full strength.
 				const dim =
 					!monochrome &&
 					(statusOf(e.from) === "upcoming" || statusOf(e.to) === "upcoming");
@@ -604,7 +616,7 @@ export function PlanDiagram({
 					<path
 						key={`${e.from}->${e.to}`}
 						d={edgePathD(pts, target)}
-						className={dim ? "fill-none stroke-border" : "fill-none stroke-white"}
+						className={dim ? "fill-none stroke-muted-foreground/60" : "fill-none stroke-muted-foreground"}
 						strokeWidth={STROKE_W}
 						markerEnd={`url(#${markerId}${dim ? "-dim" : ""})`}
 					/>
@@ -614,6 +626,8 @@ export function PlanDiagram({
 				const status = statusOf(n.id);
 				const glow = n.id === glowId && !monochrome;
 				const lines = wrapTitle(n.title);
+				const role = ROLE[roles.get(n.id) ?? "build"];
+				const here = status === "current" && !monochrome;
 				// The box hugs its wrapped content; text centers in it —
 				// horizontally too now (text-first sizing round, 2026-10-07).
 				const h = layout.nodeH.get(n.id) ?? NODE_H;
@@ -625,14 +639,14 @@ export function PlanDiagram({
 						transform={`translate(${layout.x.get(n.id) ?? 0}, ${layout.y.get(n.id) ?? 0})`}
 						data-testid={`plan-node-${n.id}`}
 						data-status={status}
+						data-role={roles.get(n.id)}
 					>
 						{/* Rectangular — no corner rounding (owner). */}
-						<rect
-							width={w}
-							height={h}
-							className={monochrome ? MONO_BOX : BOX[status]}
-							strokeWidth={STROKE_W}
-						/>
+						<rect width={w} height={h} className="fill-card" />
+						<rect width={w} height={h} className={`${role.tint} ${role.line}`} strokeWidth={here ? 2.5 : STROKE_W} />
+						{status === "visited" && !monochrome && (
+							<text x={w - 4} y={11} textAnchor="end" className="fill-good text-xs font-semibold">✓</text>
+						)}
 						{glow && (
 							// The current node's highlight: faint yellow, blurred so it
 							// bleeds over the edges — static, no pulse (owner, round 6).
@@ -654,7 +668,7 @@ export function PlanDiagram({
 								x={w / 2}
 								y={y0 + i * LINE_H}
 								textAnchor="middle"
-								className={monochrome ? MONO_TEXT : TEXT[status]}
+								className={`fill-foreground text-xs${here ? " font-semibold" : ""}`}
 							>
 								{line}
 							</text>
@@ -700,6 +714,7 @@ export function PlanBlock({ data, onOpen }: { data: PlanBlockData; onOpen: () =>
 			textCapScale={TEXT_CAP_SCALE}
 			monochrome
 		/>
+		<span className="mt-2 flex justify-center"><PlanKey nodes={data.nodes} edges={data.edges} /></span>
 		</button>
 </Hint>
 	);
@@ -894,7 +909,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 		>
 			<div className="mb-2 flex items-center gap-2">
 				<span className="text-sm font-medium">The plan</span>
-				<span className="text-xs text-muted-foreground">live — statuses derive from your check outcomes</span>
+				{tree && <PlanKey nodes={tree.nodes} edges={tree.edges} live />}
 				<Hint label="Close" binding="escape" side="left">
 <button
 					type="button"

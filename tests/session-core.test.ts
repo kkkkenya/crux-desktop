@@ -29,7 +29,7 @@ import { endsInFailedTurn, newCompactionMarker, newPlanBlockMessage, projectView
 import { buildProbeHandoffSteer, buildSubagentSteer } from "../src/core/contracts/jobs.ts";
 import { TEACH_PAUSE_TEXT } from "../src/core/contracts/chat.ts";
 import { dismissedAnswer } from "../src/core/question-core.ts";
-import { buildAnswer, type QuestionData } from "../src/core/question-core.ts";
+import { answerGuide, buildAnswer, type QuestionData } from "../src/core/question-core.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -1763,6 +1763,7 @@ describe("newAnswerResult two audiences", () => {
 			correct: true,
 			confidence: 70,
 			thinking: "guessed",
+			guide: answerGuide(full, "quiz"),
 			pause: TEACH_PAUSE_TEXT,
 		});
 		assert.equal(msg.details, full, "details is the full QuestionAnswerData verbatim");

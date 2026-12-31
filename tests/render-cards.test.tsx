@@ -282,10 +282,10 @@ describe("render smoke tests", () => {
 		const answer = buildAnswer(quizQD(), { values: ["Venus"] });
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
 		assert.match(html, /incorrect/);
-		// Tucked for ALL questions (owner, 2026-10-07): the explanation sits
-		// behind the Why toggle — never center stage.
+		// Open after a miss (owner, 2026-12-31): the explanation is what he
+		// needs next. A right answer keeps it behind the Why toggle.
 		assert.ok(html.includes("tucked-explanation"), "the Why toggle mounts");
-		assert.ok(!html.includes("innermost"), "explanation hidden until opened");
+		assert.ok(html.includes("innermost"), "explanation open after a miss");
 		// Glyph-shaped SVG marks (owner preference) — pinned via data-mark.
 		assert.ok(html.includes('data-mark="check"') && html.includes('data-mark="x"'));
 	});
@@ -654,9 +654,9 @@ describe("AnsweredCard: the explain variant", () => {
 //     both surfaces carry the tool's OWN name ────────────────────────────
 
 describe("probe-phase naming: Probe/Recall labels", () => {
-	it("the dock labels a probe quiz as Probe (composer surface)", () => {
+	it("the dock says a probe quiz is finding where to start (composer surface)", () => {
 		const html = renderDock({ toolName: "probe", toolCallId: "p1", input: quizInput as never });
-		assert.match(html, /Probe/, "the chip carries the tool's own name");
+		assert.match(html, /Finding where to start/, "the chip says what the question is for");
 		assert.ok(!html.includes(">Quiz<"), "not the teach label");
 		assert.match(html, /Which planet is closest to the sun\?/, "still a quiz-shaped card");
 	});
@@ -667,7 +667,7 @@ describe("probe-phase naming: Probe/Recall labels", () => {
 		assert.ok(!html.includes(">Explain<"), "not the teach label");
 	});
 
-	it("an answered probe labels Probe — the phase boundary visible in the transcript", () => {
+	it("an answered probe says what it was for — the phase boundary visible in the transcript", () => {
 		const qd: QuestionData = {
 			id: "p2",
 			kind: "quiz",
@@ -680,7 +680,7 @@ describe("probe-phase naming: Probe/Recall labels", () => {
 			createdAt: new Date().toISOString(),
 		};
 		const html = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(qd, { values: ["mercury"] }, "probe")} />);
-		assert.match(html, /Probe/);
+		assert.match(html, /Finding where to start/);
 		assert.ok(!html.includes(">Quiz<"), "not the teach label");
 	});
 
@@ -753,21 +753,22 @@ describe("predict vs check rendering", () => {
 		assert.ok(!html.includes(">Quiz<"), "the generic label is retired");
 	});
 
-	it("a prediction answer SHOWS the verdict but TUCKS the explanation behind a toggle", () => {
+	it("a missed prediction SHOWS the verdict and its explanation", () => {
 		const qd: QuestionData = { ...quizQD(), questionType: "predict" };
 		const answer = buildAnswer(qd, { values: ["Venus"] }); // wrong on purpose
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
 		assert.ok(html.includes("Prediction"), "the eyebrow distinguishes the card");
 		assert.ok(/incorrect|wrong|&times;|✗/i.test(html), "the verdict still shows (owner: predictions are graded)");
-		assert.ok(!html.includes("Why:"), "the explanation is not center stage");
-		assert.ok(html.includes("tucked-explanation"), "it sits behind the toggle");
+		assert.ok(html.includes("Why:"), "a miss opens its explanation (owner, 2026-12-31)");
+		assert.ok(html.includes("Hide why"), "and it can still be folded away");
 	});
 
-	it("a check answer tucks the explanation like every question (owner, 2026-10-07)", () => {
-		const answer = buildAnswer(quizQD(), { values: ["Venus"] });
-		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
-		assert.ok(html.includes("tucked-explanation"), "the prediction tuck is now universal");
-		assert.ok(!html.includes("Why:"), "no inline explanation — behind the toggle");
+	it("a check answer tucks the explanation when right and opens it when missed", () => {
+		const right = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(quizQD(), { values: ["Mercury"] })} />);
+		assert.ok(right.includes("tucked-explanation"), "the toggle is there");
+		assert.ok(!right.includes("Why:"), "no inline explanation — behind the toggle");
+		const missed = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(quizQD(), { values: ["Venus"] })} />);
+		assert.ok(missed.includes("Why:"), "a miss opens it (owner, 2026-12-31)");
 	});
 
 	it("the reading-thinking channel is LIFTED above the card as its own user-side block", () => {

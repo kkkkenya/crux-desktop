@@ -46,7 +46,7 @@ import {
 	TEACH_PAUSE_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
-import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
+import { answerGuide, compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 
@@ -203,8 +203,24 @@ export function newUserSteer(text: string, id: string): LhMessage & UserMessage 
 /** The teaching tools whose answers open the follow-up pause. */
 const TEACH_PAUSE_TOOLS = ["quiz", "explain"];
 
-function answerForModel(toolName: string, answer: QuestionAnswerData): Record<string, unknown> {
-	const compact = compactAnswerForModel(answer);
+/** How many "I don't know"s end the record, newest back to the last real
+ *  answer. Questions of preference and skipped questions do not break it. */
+export function dontKnowStreak(messages: readonly LhMessage[]): number {
+	let n = 0;
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i]!;
+		if (m.role !== "toolResult") continue;
+		const d = m.details as Partial<QuestionAnswerData> | null | undefined;
+		if (!d || (d.kind !== "quiz" && d.kind !== "explain") || d.dismissed) continue;
+		if (!d.dontKnow) break;
+		n++;
+	}
+	return n;
+}
+
+function answerForModel(toolName: string, answer: QuestionAnswerData, earlier: number): Record<string, unknown> {
+	const guide = answerGuide(answer, toolName, earlier);
+	const compact = { ...compactAnswerForModel(answer), ...(guide ? { guide } : {}) };
 	const dismissed = (answer as { dismissed?: unknown } | null)?.dismissed === true;
 	return TEACH_PAUSE_TOOLS.includes(toolName) && !dismissed ? { ...compact, pause: TEACH_PAUSE_TEXT } : compact;
 }
@@ -219,13 +235,14 @@ export function newAnswerResult(
 	toolCallId: string,
 	toolName: string,
 	answer: unknown,
+	history: readonly LhMessage[] = [],
 ): LhMessage & ToolResultMessage {
 	return {
 		id: newMessageId(),
 		role: "toolResult",
 		toolCallId,
 		toolName,
-		content: [{ type: "text", text: JSON.stringify(answerForModel(toolName, answer as QuestionAnswerData)) }],
+		content: [{ type: "text", text: JSON.stringify(answerForModel(toolName, answer as QuestionAnswerData, dontKnowStreak(history))) }],
 		// 0.87.1 narrowed ToolResultMessage.details to JsonRepresentation —
 		// our payloads are JSON-safe answer structures, so the cast is honest.
 		details: answer as ToolResultMessage["details"],

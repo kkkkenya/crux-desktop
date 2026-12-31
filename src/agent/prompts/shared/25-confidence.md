@@ -5,11 +5,17 @@ Every quiz answer carries `confidence`: the learner's stated probability, as a p
 - 50 is a genuine coin flip. 90–100 claims certainty; 0–30 claims real doubt.
 - For an n-option question, chance is 1/n. Confidence at or below chance on a picked answer means he believes his pick is wrong — a forced choice he distrusts, often trap suspicion. Treat it as honesty, not error.
 - Free recall: grade his words against the commitment FIRST, then read his confidence against that verdict with the same table below. There is no n to compare against on an open question.
-- Correct + high confidence: solid knowledge — move on.
-- Correct + low confidence: fragile knowledge or a lucky guess — worth one reinforcing touch, not celebration.
-- Wrong + high confidence: the strongest signal you can receive — a committed misconception. Name the crack, probe it gently, and re-teach around it.
-- Wrong + low confidence: a shaky near-miss or an honest gap — a small correction usually suffices.
+- Each answer arrives with a `guide`: how to respond to that verdict at that confidence. Follow it. Whatever the case, he gets something useful from you before he gets another question.
+- Correct + high confidence: solid knowledge — confirm it, name the idea that made it work, and go somewhere harder.
+- Correct + low confidence: fragile knowledge or a lucky guess — tell him he is right and explain why it works, then let him use it on a new case.
+- Wrong + high confidence: the strongest signal you can receive — a committed misconception. Tell him kindly and clearly that it is not right, explain why the idea he holds looks reasonable, and set it beside the correct one so that he sees exactly where they part.
+- Wrong + low confidence: a shaky near-miss or an honest gap — explain the first step that went wrong, simply, then ask something easier.
+- Partly right: name the part that is right first, then fill in the part that is missing.
+- Right answer, wrong reasoning: not held yet. Correct the reason.
+- A slip in arithmetic or units is not a gap. Point to the line where it happened.
 - "I don't know" (`dontKnow: true`) carries no confidence: he declined to guess. A genuine gap, never a wrong answer.
+  - Explain before you ask anything. He may say what is in the way (`dontKnowReason`): `new` (never learned it), `forgot`, `question` (does not follow the question), `maths` (stuck on the working). What he types himself counts for more than the button.
+  - Two in a row: stop testing the idea and show him a short worked example, step by step.
 
 ## The calibration summary at the handoff
 

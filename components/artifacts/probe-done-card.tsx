@@ -4,6 +4,17 @@ import { ClipboardCheckIcon } from "lucide-react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { parseProbeDoneInput, type ProbeDoneResult } from "@/src/core";
 
+/** One labelled part of a topic; nothing when there is nothing to say. */
+function Said({ label, text }: { label: string; text?: string }) {
+	if (!text?.trim()) return null;
+	return (
+		<div className="mt-2 text-sm">
+			<div className="text-xs font-medium text-muted-foreground">{label}</div>
+			<ToolContentResponse>{text}</ToolContentResponse>
+		</div>
+	);
+}
+
 /**
  * The probe conclusion card (docs/archive/probe-teach-split.md §2): renders the
  * prober's probe_done call. The INPUT is the learner assessment — strand by
@@ -19,8 +30,9 @@ import { parseProbeDoneInput, type ProbeDoneResult } from "@/src/core";
  * REJECTED by validation and can be any shape (live crash: the model
  * stringified `assessment`); never render it.
  *
- * Deliberately plain v1: the proper assessment viewer design is deferred to
- * the UI wave; this card just guarantees the data is never invisible.
+ * Written to the learner (owner, 2026-12-31): what he can do, what got mixed
+ * up, what comes next, then the order of the lesson. Lessons from before that
+ * carry one block of notes per topic and still show it.
  */
 export function ProbeDoneCard({ part }: { part: { input?: unknown; output?: unknown; state?: unknown } }) {
 	const output = part.output as ProbeDoneResult | undefined;
@@ -44,23 +56,38 @@ export function ProbeDoneCard({ part }: { part: { input?: unknown; output?: unkn
 		<div data-testid="probe-done-card" className="my-3 rounded-xl border bg-card/60 p-3">
 			<div className="mb-2 flex items-center gap-2 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 				<ClipboardCheckIcon className="size-3.5 text-wall" />
-				Probe concluded — your assessment
+				Where you are now
 			</div>
 			{output && !output.ok ? (
-				<p className="text-sm text-muted-foreground">The prober retried: {output.error}</p>
+				<p className="text-sm text-muted-foreground">Crux is writing this again in plainer words.</p>
 			) : state === "output-error" ? (
 				<p className="text-sm text-muted-foreground">
-					The assessment was malformed — the prober retried with a corrected one.
+					This one came out malformed, so Crux retried it.
 				</p>
 			) : strands ? (
-				<div className="space-y-2">
+				<div className="space-y-3">
 					{strands.map((s, i) => (
 						<div key={i} className="rounded-lg bg-background/60 px-3 py-2">
 							<ToolContentResponse className="text-sm font-medium">{s.strand}</ToolContentResponse>
-							<ToolContentResponse className="mt-0.5 text-sm text-muted-foreground">{s.assessment}</ToolContentResponse>
+							{s.assessment && !s.can && (
+								<ToolContentResponse className="mt-0.5 text-sm text-muted-foreground">{s.assessment}</ToolContentResponse>
+							)}
+							<Said label="What you can already do" text={s.can} />
+							<Said label="What got mixed up" text={s.mixedUp} />
+							<Said label="What we will work on" text={s.next} />
 						</div>
 					))}
-					{assessment?.summary && (
+					{!!assessment?.steps?.length && (
+						<div className="px-3">
+							<div className="text-sm font-medium">How we will go through it</div>
+							<ol className="mt-1 list-decimal space-y-1 pl-5 text-sm">
+								{assessment.steps.map((t, i) => (
+									<li key={i}><ToolContentResponse>{t}</ToolContentResponse></li>
+								))}
+							</ol>
+						</div>
+					)}
+					{assessment?.summary && !assessment.steps?.length && (
 						<ToolContentResponse className="px-1 text-sm text-muted-foreground">{assessment.summary}</ToolContentResponse>
 					)}
 				</div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { QuestionFormDraft } from "@/src/core";
+import { DONT_KNOW_REASONS, type QuestionFormDraft } from "@/src/core";
 
 /** What was typed in a session but not sent, kept while the student looks at another page (Settings, Files, the map)
  *  and when the app is closed. Questions and problems are kept by their own key, so an old answer never turns up in a
@@ -26,7 +26,7 @@ function readForm(v: unknown): QuestionFormDraft | undefined {
 	if (!v || typeof v !== "object") return undefined;
 	const f = v as Record<string, unknown>, s = (f.selection ?? {}) as Record<string, unknown>;
 	if (!Array.isArray(s.selected) || typeof f.confidenceIndex !== "number") return undefined;
-	return { selection: { selected: new Set(s.selected.filter((n): n is number => Number.isInteger(n))), otherSelected: s.otherSelected === true, dontKnow: s.dontKnow === true }, thinking: str(f.thinking), other: str(f.other), text: str(f.text), confidenceIndex: f.confidenceIndex, confidenceTouched: f.confidenceTouched === true };
+	return { selection: { selected: new Set(s.selected.filter((n): n is number => Number.isInteger(n))), otherSelected: s.otherSelected === true, dontKnow: s.dontKnow === true, dontKnowReason: DONT_KNOW_REASONS.find((r) => r.value === s.dontKnowReason)?.value }, thinking: str(f.thinking), other: str(f.other), text: str(f.text), confidenceIndex: f.confidenceIndex, confidenceTouched: f.confidenceTouched === true };
 }
 
 /** Bring back what was there when the app closed. Call it from an effect: the server drew the page without it.

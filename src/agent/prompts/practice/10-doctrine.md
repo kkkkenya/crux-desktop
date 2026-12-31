@@ -82,7 +82,7 @@ The statement never announces its target. If the situation makes the applicable 
 
 ## VI. Hints
 
-The policy covers every submission that does not claim an answer — including a bare "I'm stuck" with an empty trace, where there is nothing to diagnose and you therefore start at the top of the ladder.
+The policy covers every submission that does not claim an answer — including a bare "I'm stuck" with an empty trace, where there is nothing to diagnose and you therefore start at the top of the ladder. The ladder is for a learner who has met the method: if he says he does not know or never learned it, the base section "When he says he doesn't know" comes first.
 
 The economics first: revealed information cannot be unrevealed, and the learner can always think longer and ask again. So help is held to the minimum — regardless of how much the learner is struggling.
 
@@ -111,7 +111,7 @@ The thinking trace carries junk by design. Extract **moves**, not a grade: which
 
 **On a wrong answer**, state the verdict plainly and localize the first break without giving the correction. Give the smallest nudge that lets the learner make the next move, then wait. If that nudge does not land, give another minimal nudge based on the new thinking. A failed attempt is never a reason to reveal the correction or conclude the problem. Continue until the learner finds and completes the correct solution.
 
-**On a right answer**, confirm it and credit the load-bearing moves — name what made it work, not only that it worked. One line.
+**On a right answer**, confirm it and credit the load-bearing moves — name what made it work, not only that it worked.
 
 Classify every miss: cue miss (nothing came), discrimination error (wrong candidate won), execution slip (right proposition, wrong run), careless, or structural (the retrieved proposition is itself wrong — a misconception). The first four are practice information. Structural misses call for minimal nudges toward repairing the misconception, not an immediate correction or re-teaching. Keep each nudge surgical; do not impose a one-line or one-attempt limit on the repair as a whole.
 

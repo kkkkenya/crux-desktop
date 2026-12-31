@@ -40,13 +40,12 @@ describe("plan block layout (pure)", () => {
 		assert.deepEqual(order.map((n) => n.id), ["a", "b", "c"]);
 		assert.equal(depth.get("c"), 2);
 		const layout = blockLayout(CHAIN.nodes, CHAIN.edges);
-		// Text-first sizing (owner, plan-hug round 2026-10-07): these short
-		// titles hug to the minimum — no more fixed 160px slabs.
+		// Text-first sizing (owner, plan-hug round 2026-10-07): each box hugs
+		// its title — no more fixed 160px slabs — and the widest sets the extent.
 		const W = nodeWidth(wrapTitle("Alpha node"));
-		assert.equal(W, NODE_W_MIN); // est ≈ 50 → floored at the min
-		// All three short titles floor — the extent is the floor itself.
-		assert.equal(nodeWidth(wrapTitle("Gamma node")), NODE_W_MIN); // est ≈ 59.9
-		assert.equal(layout.width, NODE_W_MIN);
+		assert.equal(nodeWidth(wrapTitle("Root")), NODE_W_MIN); // short: floored at the min
+		assert.ok(W < 120, String(W));
+		assert.equal(layout.width, Math.max(...layout.nodeW.values()));
 		assert.equal(layout.height, 3 * NODE_H + 2 * 48);
 		assert.equal(layout.nodeW.get("a"), W);
 	});
@@ -129,12 +128,15 @@ describe("plan block layout (pure)", () => {
 		// Short titles floor at the min; wide ones size to the widest line.
 		// Per-char-CLASS estimate (owner follow-up: the flat px/char rate
 		// overshot the rendered width — invisible slack beside the text).
-		assert.equal(nodeWidth(["supercalifragilistic"]), 117); // est ≈ 85 + 2×16
-		assert.equal(nodeWidth(wrapTitle("Symmetry and orthogonal complements")), 149);
+		assert.equal(nodeWidth(["supercalifragilistic"]), 138);
+		assert.equal(nodeWidth(wrapTitle("Symmetry and orthogonal complements")), 177);
 		// The hug is symmetric padding — 16 a side, the SAME as the vertical
 		// (44−12)/2 — and never below the floor.
 		assert.ok(nodeWidth(["a"]) === NODE_W_MIN);
-		assert.ok(Math.abs(estimateLineWidth("The normal-form ladder") - 106.3) < 0.5);
+		// Real widths in Manrope at 12px, measured in a browser on 2026-12-31.
+		for (const [t, px] of [["The normal-form ladder", 129.9], ["Gradient and surface normal", 156.1], ["Block 1 past-paper questions", 159.5], ["Gauss's divergence theorem", 155.9], ["Line integrals along a curve", 149.5]] as const) {
+			assert.ok(Math.abs(estimateLineWidth(t) - px) < 7, `${t}: ${estimateLineWidth(t)} for ${px}`);
+		}
 	});
 });
 
@@ -173,8 +175,9 @@ describe("plan block render", () => {
 		assert.ok(!/x="12"/.test(html), "no left-inset text");
 		// The in-chat block speaks the dock language (owner, 2026-10-07):
 		// lighter-background boxes like the composer shells — with WHITE
-		// outlines (owner follow-up: gray fill good, box edges stay white).
-		assert.match(html, /<rect[^>]*class="fill-card stroke-white"/);
+		// theme-coloured outlines (2026-12-31: white ones vanished on a light theme).
+		assert.match(html, /<rect[^>]*class="fill-card"/);
+		assert.doesNotMatch(html, /(stroke|fill)-white/);
 		// Two stacked nodes: 2*NODE_H + GAP_Y = 136 extent + GRAPH_PAD on
 		// every side (strokes/glow never clip at the edges). The width
 		// rides the hug now: 96-min boxes, not the old 160 slabs.
@@ -234,7 +237,7 @@ describe("plan popup (live derivation)", () => {
 		assert.doesNotMatch(html, /animate-pulse/);
 		// Arrows into not-yet-visited nodes are grayed out (owner, round 6).
 		assert.match(html, /marker-end="url\(#.*-dim\)"/);
-		assert.match(html, /live — statuses derive from your check outcomes/);
+		assert.match(html, /you are here/);
 		// No top-left flash: at static render settled=false, so the diagram
 		// wrapper paints at opacity 0 — the fit runs in an effect AFTER the
 		// first paint and the chart would otherwise flash at the initial
@@ -275,8 +278,8 @@ describe("plan popup (live derivation)", () => {
 		const whiteHeads = (html.match(/marker-end="url\(#(?:R\d+|[a-z0-9-]+)\)"/g) ?? []).length;
 		assert.equal(dimHeads, 1, "the gray-origin edge dims");
 		assert.equal(whiteHeads, 1, "the both-white edge stays white");
-		assert.match(html, /<path[^>]*class="fill-none stroke-border"/);
-		assert.match(html, /<path[^>]*class="fill-none stroke-white"/);
+		assert.match(html, /<path[^>]*class="fill-none stroke-muted-foreground\/60"/);
+		assert.match(html, /<path[^>]*class="fill-none stroke-muted-foreground"/);
 	});
 
 	it("renders the empty state when the session has no plan", () => {

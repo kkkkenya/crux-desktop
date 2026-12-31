@@ -17,6 +17,7 @@ import {
 	normalizeQuizType,
 	CONFIDENCE_STOPS,
 	DEFAULT_CONFIDENCE_INDEX,
+	DONT_KNOW_REASONS,
 	emptyDockSelection,
 	normalizeOptions,
 	resolveCorrect,
@@ -422,6 +423,7 @@ function QuestionDockForm({
 		if ((qd.mode === "text" ? !answerTextRef.current.trim() : !canSubmit) || compactionRunning) return;
 		const req: AnswerRequest = {
 			dontKnow: sel.dontKnow,
+			dontKnowReason: sel.dontKnowReason,
 			values: [...sel.selected].map((i) => qd.options[i]!.value),
 			other: sel.otherSelected ? other : undefined,
 			text: qd.mode === "text" ? answerTextRef.current : undefined,
@@ -603,9 +605,9 @@ function QuestionDockForm({
 						<>
 							<div className="mb-1 text-xs font-semibold first-letter:uppercase text-muted-foreground">
 								{toolName === "probe"
-									? "Probe"
+									? "Finding where to start"
 									: toolName === "recall"
-										? "Recall"
+										? "Recall · finding where to start"
 										: kind === "quiz"
 											? qd.questionType === "predict"
 												? "Prediction"
@@ -615,6 +617,11 @@ function QuestionDockForm({
 														: "Question"}
 								{qd.mode === "multi-select" && " · select all that apply"}
 							</div>
+							{(input as { whyNow?: string }).whyNow && (
+								<div className="mb-3 text-sm text-muted-foreground" data-testid="why-now">
+									<ToolContentResponse>{(input as { whyNow?: string }).whyNow!}</ToolContentResponse>
+								</div>
+							)}
 							<div className="mb-3 font-medium">
 								<ToolContentResponse>{askedText(qd.question)}</ToolContentResponse>
 							</div>
@@ -704,6 +711,28 @@ function QuestionDockForm({
 									</span>
 									<span>I don't know</span>
 								</button>
+							)}
+							{kind === "quiz" && sel.dontKnow && (
+								<div role="group" aria-label="What is in the way? (optional)" className="flex flex-wrap gap-2 pl-3 text-xs">
+									{DONT_KNOW_REASONS.map((r) => {
+										const on = sel.dontKnowReason === r.value;
+										return (
+											<button
+												key={r.value}
+												type="button"
+												data-reason={r.value}
+												aria-pressed={on}
+												onClick={() => setSel((prev) => ({ ...prev, dontKnowReason: on ? undefined : r.value }))}
+												className={cn(
+													"min-h-8 rounded-full border px-3 py-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+													on ? "border-wall bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50",
+												)}
+											>
+												{r.label}
+											</button>
+										);
+									})}
+								</div>
 							)}
 
 							{kind === "ask" && (

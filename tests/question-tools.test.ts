@@ -20,6 +20,7 @@ import {
 	createProberTools,
 	createTeacherTools,
 	probeQuizTool,
+	probeWhyExample,
 	probeExplainTool,
 	quizExampleBody,
 	teachExplainToolFor,
@@ -223,7 +224,7 @@ describe("quiz tool descriptions carry the complete, phase-correct example", () 
 	it("probe: the serialized body rides the description with correct JSON escaping, no phase metadata", () => {
 		const desc = probeQuizTool.description;
 		assert.ok(
-			desc.includes("```json\n" + JSON.stringify(quizExampleBody, null, 2) + "\n```"),
+			desc.includes("```json\n" + JSON.stringify({ whyNow: probeWhyExample, ...quizExampleBody }, null, 2) + "\n```"),
 			"the example is the exact JSON.stringify of the canonical body",
 		);
 		// The escaping exemplar must be VISIBLE as wire text — the runtime

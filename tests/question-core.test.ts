@@ -70,7 +70,7 @@ describe("the schema's argument order (reasoning before the pick)", () => {
 			);
 			assert.deepEqual(keys, schema === quizInputSchema
 				? ["type", "nodeId", "question", "options", "multiSelect", "explanation", "correctAnswer", "details", "figure"]
-				: ["question", "options", "multiSelect", "explanation", "correctAnswer", "details", "figure"]);
+				: ["whyNow", "question", "options", "multiSelect", "explanation", "correctAnswer", "details", "figure"]);
 		}
 	});
 });

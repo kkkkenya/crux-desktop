@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { FigureSplit } from "@/components/figure-split";
 import type { QuestionAnswerData } from "@/src/core";
-import { answerForPresentation, parseAskInput, parseExplainInput, parseQuizInput } from "@/src/core";
+import { answerForPresentation, DONT_KNOW_REASONS, parseAskInput, parseExplainInput, parseQuizInput } from "@/src/core";
 
 /**
  * Static rendering of an answered question (tool part in `output-available`).
@@ -23,7 +23,9 @@ import { answerForPresentation, parseAskInput, parseExplainInput, parseQuizInput
  */
 export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionAnswerData; input?: unknown }) {
 	const answer = answerForPresentation(savedAnswer, input);
-	const [whyOpen, setWhyOpen] = useState(false); // the tucked explanation (predictions, owner 2026-10-03)
+	// Tucked when he was right; open after a miss or "I don't know", when it is
+	// the thing he needs next (owner, 2026-12-31).
+	const [whyOpen, setWhyOpen] = useState(savedAnswer.kind === "quiz" && savedAnswer.correct !== true);
 	if (answer.dismissed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
@@ -32,6 +34,7 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 		);
 	}
 
+	const reason = DONT_KNOW_REASONS.find((r) => r.value === answer.dontKnowReason)?.label;
 	const isQuiz = answer.kind === "quiz";
 	const isExplain = answer.kind === "explain";
 	const selectedIdx = new Set(answer.answers.map((a) => a.index));
@@ -44,6 +47,7 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 	// any parse failure or absent input renders exactly the older card.
 	const askInput = answer.kind === "ask" ? parseAskInput(input) : undefined;
 	const quizInput = answer.kind === "quiz" ? parseQuizInput(input) : undefined;
+	const whyNow = ((quizInput ?? (isExplain ? parseExplainInput(input) : undefined)) as { whyNow?: string } | undefined)?.whyNow;
 	const parsedDetails = askInput?.details ?? quizInput?.details;
 	// The question's figure rides the original call too (owner, 2026-10-27).
 	const figure = quizInput?.figure ?? (answer.kind === "explain" ? parseExplainInput(input)?.figure : undefined);
@@ -78,9 +82,9 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 						    cards label Probe/Recall — the phase boundary visible in the
 						    transcript. No `tool` on old records: kind labels as before. */}
 							{answer.tool === "probe"
-								? "Probe"
+								? "Finding where to start"
 								: answer.tool === "recall"
-									? "Recall"
+									? "Recall · finding where to start"
 									: isQuiz
 											? answer.questionType === "predict"
 												? "Prediction"
@@ -97,6 +101,11 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 									<span className="rounded bg-bad/15 px-1.5 py-0.5 text-bad">incorrect</span>
 								))}
 						</div>
+						{whyNow && (
+							<div className="mb-3 text-sm text-muted-foreground" data-testid="why-now">
+								<ToolContentResponse>{whyNow}</ToolContentResponse>
+							</div>
+						)}
 						<div className="mb-3 font-medium">
 							<ToolContentResponse>{answer.questionText}</ToolContentResponse>
 						</div>
@@ -190,7 +199,7 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 					</div>
 				)}
 				{answer.dontKnow && isQuiz && (
-					<div className="mt-2 text-sm text-muted-foreground">Answered “I don't know”.</div>
+					<div className="mt-2 text-sm text-muted-foreground">Answered “I don't know”.{reason && ` ${reason}.`}</div>
 				)}
 
 				{(answer.thinking ?? answer.note) && (
@@ -210,10 +219,9 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 				    than the option box edges (owner, round 3). Sides flush with everything
 				    else; py-2 stays for vertical air. */}
 				{isQuiz && answer.explanation && (
-					/* The TUCKED explanation — ALL questions (owner, 2026-10-07): the
-					   verdict shows, the explanation sits collapsed behind the Why
-					   toggle — viewable, never center stage. Identical to the
-					   prediction pattern it generalizes (owner, 2026-10-03). */
+					/* The explanation behind its Why toggle: folded away when he was
+					   right, open when he missed it or did not know (owner,
+					   2026-12-31), because that is when he needs it. */
 					<div className="mt-2" data-testid="tucked-explanation">
 						<button
 							type="button"
@@ -223,7 +231,7 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 							{whyOpen ? "Hide why" : "Why"}
 						</button>
 						{whyOpen && (
-							<div className="mt-1.5 rounded-lg bg-muted py-2 text-sm text-foreground/50">
+							<div className={cn("mt-1.5 rounded-lg bg-muted py-2 text-sm", answer.correct ? "text-foreground/50" : "text-foreground")}>
 								<span className="font-medium text-muted-foreground">Why: </span>
 								{/* Keep the first paragraph beside the label, not every paragraph:
 								   later paragraphs must retain their recovered document structure. */}

@@ -257,7 +257,7 @@ export const NEXT_PROBLEM_TEXT =
 /** The teaching pause: the model-facing text of the next marker in a
  *  teaching session (the learner's go-ahead after a check). */
 export const NEXT_QUESTION_TEXT =
-	"[NEXT QUESTION] — the learner's explicit go-ahead: continue the lesson now — teach the next step and pose its question (prediction or check), or repair first if the last answer showed a gap.";
+	"[NEXT QUESTION] — the learner's explicit go-ahead: continue the lesson now — teach the next step and pose its question (prediction or check), or repair first if the last answer showed a gap. If the next step is a new topic, first tell him in a few full sentences what he can do now, what comes next, and why the goal needs it.";
 
 /** Rides every teaching quiz/explain answer the model reads: after
  *  responding to an answer the turn ENDS, so the learner can ask

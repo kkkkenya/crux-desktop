@@ -21,15 +21,22 @@ import { Type, type Static } from "typebox";
 export interface ProbeStrand {
 	/** Name/description of the strand (e.g. "the derivative as a limit"). */
 	strand: string;
-	/** Free-form: where the learner's edge sits on this strand — floor,
-	 *  ceiling, misconceptions found, what to build from. */
-	assessment: string;
+	/** To the learner: what he can already do. */
+	can?: string;
+	/** To the learner: the idea that got mixed up, and how it really goes. */
+	mixedUp?: string;
+	/** To the learner: what the lesson will teach him here. */
+	next?: string;
+	/** Older lessons only: one block of notes about him. */
+	assessment?: string;
 }
 
 /** The prober's read of the learner, carried by probe_done. */
 export interface ProbeAssessment {
 	strands: ProbeStrand[];
-	/** Optional overall synthesis: the learner's apparent goal and edge. */
+	/** To the learner: the order of the lesson and why each step comes there. */
+	steps?: string[];
+	/** Older lessons only: the overall synthesis. */
 	summary?: string;
 }
 
@@ -51,23 +58,35 @@ export const probeDoneInputSchema = Type.Object({
 				Type.Object({
 					strand: Type.String({
 						description:
-							"The dependency strand (e.g. 'the derivative as a limit') — a name the plan can hang a node on.",
+							"The topic, in a few everyday words (e.g. 'Setting the limits of an integral') — a name the plan can hang a node on.",
 					}),
-					assessment: Type.String({
+					can: Type.Optional(Type.String({
 						description:
-							"Where his edge sits on this strand: the floor (what he reliably gets right), the ceiling (where it runs out), " +
-							"misconceptions found, and what the lesson should build from.",
-					}),
+							"REQUIRED. What you saw him do, said to him as \"you\" in one or two full, friendly sentences " +
+							"(e.g. 'You can work out a double integral when the limits are plain numbers.'). If he has not shown anything here yet, say that this one is new to him.",
+					})),
+					mixedUp: Type.Optional(Type.String({
+						description:
+							"Only when he mixed up one idea with another: say to him, in one or two full sentences, what got mixed up and how it really goes. Leave it out otherwise.",
+					})),
+					next: Type.Optional(Type.String({
+						description: "REQUIRED. What the two of you will work on here, said to him in one or two full sentences, and what it will let him do.",
+					})),
+					assessment: Type.Optional(Type.String({ description: "Leave this out. Only older lessons have it." })),
 				}),
-				{ minItems: 1, description: "Every strand the planned lesson will depend on, each with your read of his edge on it." },
+				{ minItems: 1, description: "Every topic the lesson will depend on, in the order you will teach them." },
 			),
-			summary: Type.Optional(
-				Type.String({
-					description: "Optional overall synthesis: his apparent goal and where the teaching should enter.",
-				}),
-			),
+			steps: Type.Optional(Type.Array(Type.String(), {
+				description:
+					"REQUIRED. The order of the lesson, in 2 to 5 steps. Each step is one full sentence to him that says what you will do and why it comes there.",
+			})),
+			summary: Type.Optional(Type.String({ description: "Leave this out. Only older lessons have it." })),
 		},
-		{ description: "The learner assessment — the probe's distilled output." },
+		{
+			description:
+				"The assessment, written TO the learner. He reads it, and the teacher plans from it. Talk to him as \"you\", never about him. " +
+				"Use everyday words: no floor, ceiling, strand or edge, no confidence numbers, no quotes from his typing, no page lists.",
+		},
 	),
 });
 
@@ -75,6 +94,20 @@ export const probeDoneInputSchema = Type.Object({
  *  declaration and ProbeDoneInput can never drift apart — this only compiles
  *  when the schema's static shape IS the interface. */
 export const probeDoneSchemaLock = (v: Static<typeof probeDoneInputSchema>): ProbeDoneInput => v;
+
+/** What stops an assessment from reading as something said TO the learner
+ *  (owner, 2026-12-31: "it feels like it's talking to someone else but not
+ *  me"). Empty = fine. */
+export function assessmentProblems({ assessment: a }: ProbeDoneInput): string[] {
+	const out: string[] = [];
+	if (a.strands.some((s) => !s.can?.trim() || !s.next?.trim())) out.push("every topic needs `can` and `next`");
+	if (!a.steps?.length) out.push("`steps` is missing: the order of the lesson, one full sentence for each step");
+	const said = [...a.strands.flatMap((s) => [s.strand, s.can, s.mixedUp, s.next]), ...(a.steps ?? [])].filter((t): t is string => !!t);
+	if (said.some((t) => /\b(he|him|his|she|her|the learner|the student)\b/i.test(t.replace(/\$[^$]*\$/g, "")))) out.push('talk to him as "you", not about him');
+	if (said.some((t) => /dontKnow|\bconfidence\b|\b(floor|ceiling)\s*:|misconception|build from|entry point/i.test(t))) out.push("leave out your own notes and labels (floor, ceiling, misconception, confidence, dontKnow) and use everyday words");
+	if (said.some((t) => t.length > 420)) out.push("keep each part to one or two sentences");
+	return out;
+}
 
 /** probe_done tool output. */
 export interface ProbeDoneResult {

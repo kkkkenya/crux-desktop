@@ -4,10 +4,10 @@ import { invalidInputResult, questionResult, serverExecute } from "./tool-execut
 import {
 	askInputSchema,
 	askOptionProblems,
-	explainInputBase,
 	explainInputObject,
 	explainInputProblems,
 	parseOptionsIfString,
+	probeExplainInputSchema,
 	probeQuizInputSchema,
 	quizInputObject,
 	quizInputProblems,
@@ -143,6 +143,29 @@ export const quizExampleBody = {
 	correctAnswer: "a",
 };
 
+/** The probe example's reason line: a topic change, said to the learner. */
+export const probeWhyExample =
+	"You are comfortable with plain derivatives, so I am moving on to the chain rule. Your goal needs it, because every signal you want to analyse is a function inside another function.";
+
+/** Send a checking question back when it does not tell the learner why it
+ *  comes now. Once per turn (the tools are built per turn): a model that still
+ *  leaves it out is let through, because a stuck lesson is worse. */
+function askingWhy<T extends AgentTool<any>>(tool: T): T {
+	let asked = false;
+	return {
+		...tool,
+		execute: async (toolCallId, input, ...rest) => {
+			if (!asked && !(input as { whyNow?: string }).whyNow?.trim()) {
+				asked = true;
+				return invalidInputResult(tool.name, [
+					"whyNow is missing: tell him in one or two full sentences why this question comes now. If the topic changes, say so and say why his goal needs the new one",
+				]);
+			}
+			return tool.execute(toolCallId, input, ...rest);
+		},
+	} as T;
+}
+
 /** The quiz mechanics every variant shares; `delta` appends the variant's
  *  own fields (its NAME among them — the probe-phase tools self-reference
  *  as probe/recall, owner 2026-10-09). All mechanics, zero doctrine — plus
@@ -170,7 +193,7 @@ function quizDescription(delta: { name: "quiz" | "probe"; nodeId: boolean; types
 	// Phase-correct shape: the teach example LEADS with the required pair
 	// (type, nodeId — the 2026-10-09 drop-order ruling); the probe example
 	// carries no phase metadata at all, exactly like the probe schema.
-	const example = delta.nodeId ? { type: "check" as const, nodeId: "chain-rule", ...quizExampleBody } : quizExampleBody;
+	const example = delta.nodeId ? { type: "check" as const, nodeId: "chain-rule", ...quizExampleBody } : { whyNow: probeWhyExample, ...quizExampleBody };
 	return (
 		base +
 		"\nExample arguments — copy the escaping exactly: inside JSON strings a LaTeX backslash is \\\\ and a newline is \\n.\n```json\n" +
@@ -253,11 +276,11 @@ export function teachExplainToolFor(
  *  probe call shape into teaching. Old probe-phase records keep the
  *  `explain` name and parse identically (the display seam accepts
  *  both). */
-export const probeExplainTool: AgentTool<typeof explainInputBase> = {
+export const probeExplainTool: AgentTool<typeof probeExplainInputSchema> = {
 	name: "recall",
 	label: "recall",
 	description: explainDescription("recall", false),
-	parameters: explainInputBase,
+	parameters: probeExplainInputSchema,
 	prepareArguments: prepareQuestionArguments,
 	executionMode: "sequential",
 	execute: async (_toolCallId, input) => {
@@ -317,7 +340,7 @@ export function createProberTools(
 	// differently-typed literals makes the whole object's type a union —
 	// unusable as Record<string, AgentTool<any>> downstream).
 	const quizzing: Record<string, AgentTool<any>> =
-		mechanics === "free" ? { recall: probeExplainTool } : { probe: probeQuizTool };
+		mechanics === "free" ? { recall: askingWhy(probeExplainTool) } : { probe: askingWhy(probeQuizTool) };
 	// healToolRecord (owner, 2026-10-09 — the whitehead generalization):
 	// the standard argument heal over the WHOLE registry — every tool,
 	// not just the one the latest wobble incident landed on.

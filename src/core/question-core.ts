@@ -215,7 +215,8 @@ export const quizInputBase = Type.Object({
 	explanation: Type.String({
 		description:
 			"REQUIRED. Explanation revealed AFTER the learner answers (shown whether they got it right or wrong). " +
-			"Use it to reinforce why the correct answer is correct. It is written BEFORE correctAnswer by design: " +
+			"He reads it himself, so write it to him, in full sentences, the way a friendly tutor talks: take him from " +
+			"the question to the answer one step at a time, and say why each step is done. It is written BEFORE correctAnswer by design: " +
 			"reason it out first, then commit the answer the reasoning supports.",
 	}),
 	correctAnswer: Type.Union([Type.String(), Type.Array(Type.String())], {
@@ -307,6 +308,17 @@ export const quizInputObject = Type.Object({
 	...quizInputBase.properties,
 });
 
+/** Why a checking question comes now, said to the learner above the question
+ *  (owner, 2026-12-31: his lesson went from the boundaries of a region to curl
+ *  with only "Next strand: vector differential operators"). Optional in the
+ *  schema so that old records still parse; whyNowProblem asks for it. */
+export const questionWhyNow = Type.Optional(Type.String({
+	description:
+		"REQUIRED. One or two full, friendly sentences to the learner, shown above the question: why you are asking this now. " +
+		"On the same topic, how it follows from his last answer. On a new topic, say that you are changing topic, and why his goal " +
+		"needs the new one. Do not repeat it in your message, and never hint at the answer.",
+}));
+
 /** The PROBE-side quiz declaration: the shared authoring contract, no
  *  nodeId and no `type` field at all — the session's map doesn't exist
  *  yet, and probing has exactly ONE question role (owner 2026-10-03: the
@@ -314,7 +326,7 @@ export const quizInputObject = Type.Object({
  *  teacher, so nothing invites misuse). Structurally identical to
  *  quizInputBase (the old superRefine never reached the wire — it ran at
  *  the call boundary, where quizInputProblems runs now). */
-export const probeQuizInputSchema = quizInputBase;
+export const probeQuizInputSchema = Type.Object({ whyNow: questionWhyNow, ...quizInputBase.properties });
 
 /** The DISPLAY parse for persisted quiz calls (tool-parts.ts): the base
  *  + `type` as an OPTIONAL plain string (old records carry none, and
@@ -324,6 +336,7 @@ export const probeQuizInputSchema = quizInputBase;
  *  key). The PROBE quiz parses against the bare base — probe calls carry
  *  no type. */
 export const quizDisplayInputSchema = Type.Object({
+	whyNow: questionWhyNow,
 	...quizInputBase.properties,
 	type: Type.Optional(Type.String()),
 });
@@ -350,13 +363,16 @@ export const explainInputBase = Type.Object({
 			"REQUIRED. The full correct answer in your own words, reasoning included — COMMITTED before the learner " +
 			"ever sees the question. The commitment is immutable: when his answer returns, grade it strictly against this " +
 			"text — never revise the commitment after seeing his words, and never mark a wrong answer right to be kind. " +
-			"It is shown to him on submit; your next reply grades the nuance of what he wrote.",
+			"It is shown to him on submit, so write it for him to read: full sentences, one step at a time. Your next reply grades the nuance of what he wrote.",
 	}),
 	details: Type.Optional(
 		Type.String({ description: "Optional extra context or instructions shown under the question." }),
 	),
 	figure: questionFigure,
 });
+
+/** The PROBE-side recall declaration: the shared base + whyNow. */
+export const probeExplainInputSchema = Type.Object({ whyNow: questionWhyNow, ...explainInputBase.properties });
 
 /** The TEACH-side explain object: base + the plan-position field (same
  *  semantics as the quiz's nodeId — the seam recognizes BOTH tools). */
@@ -384,6 +400,7 @@ export const explainInputObject = Type.Object({
  *  checks (the standing default). nodeId stays stripped (unknown key).
  *  The PROBE recall parses against the bare base. */
 export const explainDisplayInputSchema = Type.Object({
+	whyNow: questionWhyNow,
 	...explainInputBase.properties,
 	type: Type.Optional(Type.String()),
 });
@@ -437,7 +454,7 @@ export const askInputSchema = Type.Object({
 export type QuizToolInput = Static<typeof quizInputObject>;
 export type AskToolInput = Static<typeof askInputSchema>;
 export type ExplainToolInput = Static<typeof explainInputObject>;
-export type ProbeExplainToolInput = Static<typeof explainInputBase>;
+export type ProbeExplainToolInput = Static<typeof probeExplainInputSchema>;
 
 
 /** A real selected answer, in the order the options were displayed. */
@@ -491,6 +508,8 @@ export interface QuestionAnswerData {
 	questionText: string;
 	options?: { index: number; label: string }[]; // snapshot for rendering
 	dontKnow: boolean;
+	/** The optional reason under "I don't know"; absent when he gave none. */
+	dontKnowReason?: DontKnowReason;
 	answers: OptionAnswer[];
 	other?: string; // ask: "Other" free text
 	text?: string; // ask/explain: text-mode answer
@@ -533,6 +552,7 @@ export interface ClientQuestion {
 /** What the server passes to the bridge when the learner answers. */
 export interface AnswerRequest {
 	dontKnow?: boolean;
+	dontKnowReason?: DontKnowReason;
 	values?: string[]; // option values
 	other?: string; // ask "Other"
 	text?: string; // ask text-mode
@@ -559,6 +579,7 @@ export interface DockSelection {
 	selected: Set<number>;
 	otherSelected: boolean;
 	dontKnow: boolean;
+	dontKnowReason?: DontKnowReason;
 }
 
 export const emptyDockSelection = (): DockSelection => ({ selected: new Set(), otherSelected: false, dontKnow: false });
@@ -738,6 +759,69 @@ export function isCorrect(selectedIndices: number[], correctIndices: number[]): 
 	return a.every((v, i) => v === b[i]);
 }
 
+/** Why the learner pressed "I don't know" — four optional reasons under the
+ *  button (owner, 2026-12-31). Each one needs a different kind of help. */
+export const DONT_KNOW_REASONS = [
+	{ value: "new", label: "Never learned it" },
+	{ value: "forgot", label: "Forgot it" },
+	{ value: "question", label: "Don't get the question" },
+	{ value: "maths", label: "Stuck on the maths" },
+] as const;
+export type DontKnowReason = (typeof DONT_KNOW_REASONS)[number]["value"];
+
+const REASON_GUIDE: Record<DontKnowReason, string> = {
+	new: "He says he has never learned this. Start from something he already knows and build the idea up from there.",
+	forgot: "He says he forgot it. Give him the idea that brings it back, and remind him why it is true.",
+	question: "He says he does not understand the question. Reword it in plainer words and say what it is asking for, then explain.",
+	maths: "He says he is stuck on the maths. Keep the concept short and go through the working line by line, saying what each line does and why.",
+};
+
+/**
+ * The line that tells the model how to respond to THIS answer (owner,
+ * 2026-12-31: teach one useful thing before asking anything else, in full and
+ * friendly sentences). It rides the tool result because a rule in the prompt
+ * alone was skipped: in five of five real "I don't know" presses the next
+ * thing the learner got was another question. The explanation was written
+ * before he answered and his card shows it, so the reply builds on it rather
+ * than paying for it twice. `earlier`: the "I don't know"s just before this.
+ */
+export function answerGuide(ad: QuestionAnswerData, tool: string, earlier = 0): string | undefined {
+	if (!ad || ad.dismissed || (ad.kind !== "quiz" && ad.kind !== "explain")) return undefined;
+	const probing = tool === "probe" || tool === "recall";
+	const out: string[] = [];
+	const shown = ad.kind === "quiz"
+		? "Your explanation is already open on his card, so build on it instead of repeating it: say what it means for his answer, or take the step he is missing and show it with his own numbers."
+		: "Your committed answer is already open on his card, so build on it instead of repeating it.";
+	if (ad.dontKnow) {
+		out.push("He does not know this one, and that is fine to say. Explain something useful before you ask him anything else.");
+		if (ad.dontKnowReason) out.push(REASON_GUIDE[ad.dontKnowReason]);
+		out.push(shown);
+		if (earlier > 0) out.push("This is more than one \"I don't know\" in a row, so stop testing this idea. Show him one short worked example, step by step, and make whatever you ask next easier.");
+	} else if (ad.kind === "explain") {
+		out.push(`Compare his words with your committed answer first. Tell him which part is right, then explain the part that is missing or wrong and why. ${shown}`);
+	} else {
+		const known = ad.confidence !== undefined && ad.confidenceTouched !== false;
+		const c = ad.confidence ?? 50;
+		if (!known) out.push("He did not set the confidence slider, so do not read anything into it.");
+		if (ad.correct) {
+			out.push(known && c < 70
+				? "He is right but was not sure. Tell him he is right and explain why it works, so that he can trust it next time."
+				: "He is right. Confirm it and name the idea that made it work. If his thinking shows a wrong reason, correct the reason.");
+		} else {
+			out.push(known && c >= 70
+				? "He was sure, and it is not right. Say so kindly and clearly, explain why his choice looks reasonable, and show exactly where it differs from the correct idea."
+				: known && c >= 50
+					? "It is not right, and he was in two minds. Find the first step that went wrong and explain that step."
+					: "It is not right, and he doubted it himself. Explain the idea simply before you go on.");
+			out.push(shown);
+		}
+	}
+	out.push(probing
+		? "You are still finding out what he knows, so help him in one or two sentences, then ask the next question in the same reply. Do not count what you just told him as something he already knows."
+		: "Go one step at a time, in full sentences, the way a friendly tutor would talk to him.");
+	return out.join(" ");
+}
+
 // ─── arming + answering ─────────────────────────────────────────────────────
 
 export function toClientQuestion(qd: QuestionData): ClientQuestion {
@@ -773,6 +857,7 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
 		readingThinking: req.readingThinking?.trim() || undefined,
 		answeredAt: new Date().toISOString(),
 	};
+	if (base.dontKnow && DONT_KNOW_REASONS.some((r) => r.value === req.dontKnowReason)) base.dontKnowReason = req.dontKnowReason;
 	// resolve selected option values → OptionAnswer (in display order)
 	if (req.values && req.values.length > 0) {
 		const byValue = new Map(qd.options.map((o, i) => [o.value, { ...o, index: i + 1 }]));
@@ -841,6 +926,7 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 	if (ad.dismissed) return { kind: ad.kind, dismissed: true };
 	const out: Record<string, unknown> = { kind: ad.kind };
 	if (ad.dontKnow) out.dontKnow = true;
+	if (ad.dontKnow && ad.dontKnowReason) out.dontKnowReason = ad.dontKnowReason;
 	// Array.isArray: the seam is called with `unknown` answers (test
 	// fixtures, foreign records) — degrade to omission, never crash.
 	if (Array.isArray(ad.answers) && ad.answers.length > 0)
