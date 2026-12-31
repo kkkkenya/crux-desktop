@@ -10,7 +10,7 @@ export type ReadAgyVersion = (binary: string) => Promise<string>;
 export const readAgyVersion: ReadAgyVersion = (binary) => new Promise((resolve, reject) => {
 	execFile(binary, ["--version"], {
 		cwd: tmpdir(), env: externalCliEnv(), windowsHide: true,
-		timeout: 5_000, killSignal: "SIGKILL", maxBuffer: 4_096,
+		timeout: 15_000, killSignal: "SIGKILL", maxBuffer: 4_096,
 	}, (error, stdout) => error ? reject(error) : resolve(stdout));
 });
 
