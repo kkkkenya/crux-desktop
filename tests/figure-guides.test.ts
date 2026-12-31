@@ -61,7 +61,7 @@ describe("per-kind guides", () => {
 describe("figure_spec tool", () => {
 	it("returns a kind's guide", () => {
 		const g = figureGuide("beam");
-		assert.equal(g, fs.readFileSync(path.join(GUIDES, "beam.md"), "utf8"));
+		assert.equal(g, fs.readFileSync(path.join(GUIDES, "beam.md"), "utf8").replaceAll("\r\n", "\n"));
 	});
 	it("an unknown kind gets the catalog of all kinds", () => {
 		const g = figureGuide("nope");

@@ -53,7 +53,8 @@ export function readPromptFile(rel: string): string | null {
 	const file = path.resolve(base, rel);
 	if (!file.startsWith(base + path.sep)) return null;
 	try {
-		return fs.readFileSync(file, "utf-8");
+		// A Windows checkout has CRLF; the extra characters would only cost tokens.
+		return fs.readFileSync(file, "utf-8").replaceAll("\r\n", "\n");
 	} catch {
 		return null;
 	}
@@ -121,7 +122,7 @@ export function effectivePromptSegments(
 	return listSourceSegments(agent).map((segment) => {
 		let sourceText: string;
 		try {
-			sourceText = fs.readFileSync(segment.file, "utf-8");
+			sourceText = fs.readFileSync(segment.file, "utf-8").replaceAll("\r\n", "\n");
 		} catch {
 			sourceText = ""; // source unreadable — the agent loader would crash anyway
 		}

@@ -263,9 +263,9 @@ describe("composeInstructions: override honoring + the byte-identical source pat
 					.readdirSync(dir)
 					.filter((f) => /^\d+-[\w.-]+\.md$/.test(f))
 					.sort()
-					.map((f) => fs.readFileSync(path.join(dir, f), "utf-8").trim())
+					.map((f) => fs.readFileSync(path.join(dir, f), "utf-8").replaceAll("\r\n", "\n").trim())
 					.filter(Boolean);
-			const base = fs.readFileSync("src/agent/system-prompt.md", "utf-8").trim();
+			const base = fs.readFileSync("src/agent/system-prompt.md", "utf-8").replaceAll("\r\n", "\n").trim();
 			return [
 				base,
 				...fragmentsOf(`src/agent/prompts/${kind}`),

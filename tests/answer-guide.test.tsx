@@ -12,13 +12,14 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseHTML } from "linkedom";
 import { ProbeDoneCard } from "../components/artifacts/probe-done-card.tsx";
-import { PlanBlock, planRoles } from "../components/plan-block.tsx";
+import { blockLayout, essentialEdges, PlanBlock, planRoles } from "../components/plan-block.tsx";
 import { AnsweredCard } from "../components/answered-card.tsx";
 import { QuestionDock } from "../components/question-dock.tsx";
 import { composeInstructions } from "../src/agent/teacher-agent.ts";
 import { createProberTools } from "../src/agent/tools.ts";
 import { NEXT_QUESTION_TEXT } from "../src/core/contracts/chat.ts";
 import { assessmentProblems } from "../src/core/contracts.ts";
+import { figureGuide } from "../src/agent/tools/figure-spec.ts";
 import { probeDoneTool } from "../src/agent/tools/probe.ts";
 import { inputAppends } from "../src/core/input-events.ts";
 import { newAnswerResult, type LhMessage } from "../src/core/native-messages.ts";
@@ -220,6 +221,16 @@ describe("the plan", () => {
 		assert.deepEqual([...planRoles(nodes, edges).values()], ["start", "start", "build", "goal"]);
 		assert.deepEqual([...planRoles([nodes[0]!], [{ from: "limits", to: "gone" }]).values()], ["goal"]);
 	});
+	it("every topic to start with sits on the top row, and an arrow another path implies is not drawn", () => {
+		const n = ["gradient", "surface", "limits", "gauss", "divcurl", "line", "stokes", "papers"].map((id) => ({ id, title: id }));
+		const e = [["gradient", "surface"], ["limits", "surface"], ["limits", "gauss"], ["divcurl", "gauss"], ["surface", "gauss"], ["line", "stokes"], ["divcurl", "stokes"], ["surface", "stokes"], ["gauss", "papers"], ["stokes", "papers"]].map(([from, to]) => ({ from: from!, to: to! }));
+		const at = blockLayout(n, e);
+		for (const id of ["gradient", "limits", "divcurl", "line"]) assert.equal(at.y.get(id), 0, id);
+		for (const x of n) assert.ok(at.y.get(x.id)! >= 0);
+		assert.equal(at.edgePts.has("limits->gauss"), false);
+		assert.equal(at.edgePts.size, 9);
+		assert.equal(essentialEdges([{ from: "a", to: "b" }, { from: "b", to: "a" }]).length, 2, "a loop keeps both arrows");
+	});
 	it("the chart shows on a light background and explains its colours", () => {
 		const html = renderToStaticMarkup(<PlanBlock data={{ kind: "full", at: "", current: null, nodes, edges } as never} onOpen={() => {}} />);
 		assert.doesNotMatch(html, /(stroke|fill)-white/);
@@ -230,4 +241,13 @@ describe("the plan", () => {
 		assert.match(p, /at most 150 words/i);
 		assert.match(p, /never mention the probe/i);
 	});
+});
+
+it("the page rules for a saved marking scheme load on demand, not with every message", () => {
+	const p = composeInstructions("teacher");
+	assert.match(p, /figure_spec` with kind `solution-page`/);
+	assert.doesNotMatch(p, /markerUnits/);
+	assert.match(figureGuide("solution-page"), /markerUnits[\s\S]*svg\.fig \{ width: 100%/);
+	assert.doesNotMatch(p, /\r/);
+	assert.ok(p.length <= 60_000, String(p.length));
 });

@@ -12,8 +12,12 @@ function catalog(): string {
 }
 
 /** Return the markdown guide for a REGISTRY figure kind, or the full catalog for any other string. */
+/** Page rules, not a figure kind: needed only when a solution is saved, so they
+ *  load on demand like the figure guides instead of riding every message. */
+const PAGE_GUIDE = "solution-page";
+
 export function figureGuide(kind: string): string {
-	const def = kindDef(kind);
+	const def = kind === PAGE_GUIDE ? { kind } : kindDef(kind);
 	if (!def) return catalog();
 	const cached = cache.get(def.kind);
 	if (cached !== undefined) return cached;
@@ -33,7 +37,7 @@ export function figureGuidesSegment(unit: string | undefined): string | null {
 
 const input = Type.Object({
 	kind: Type.String({
-		description: "The figure kind (e.g. beam, incline, circuit, graph). Any unknown value returns the catalog of all kinds.",
+		description: "The figure kind (e.g. beam, incline, circuit, graph), or `solution-page` for the rules of a saved marking scheme page. Any unknown value returns the catalog of all kinds.",
 	}),
 });
 

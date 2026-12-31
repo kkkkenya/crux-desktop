@@ -27,7 +27,7 @@ export function createSolutionTool(request: Request = cruxRequest): AgentTool<ty
 		label: "solution_page",
 		description:
 			"Save a marking scheme or full worked solution as one HTML page (inline SVG free body diagrams, MathJax equations) " +
-			"and open it beside the lesson. Follow the marking-scheme format exactly. Use it when the student asks for a marking " +
+			"and open it beside the lesson. Call `figure_spec` with kind `solution-page` first and follow it exactly. Use it when the student asks for a marking " +
 			"scheme, a full solution of a paper or CAT, or a solution to keep. The page is checked before it is saved; if it is " +
 			"refused, fix what the reply names and call again.",
 		parameters: input,

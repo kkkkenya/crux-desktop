@@ -157,13 +157,13 @@ describe("blockLayout ink extent", () => {
 		);
 	});
 
-	it("the real plan's overhang actually EXTENDS the canvas past the node extent", () => {
+	it("the real plan's canvas covers its nodes and is no wider than its old, clipped one", () => {
 		const L = blockLayout(LINEAR_ALGEBRA_NODES, LINEAR_ALGEBRA_EDGES);
 		let nodeMaxX = -Infinity;
 		for (const n of LINEAR_ALGEBRA_NODES)
 			nodeMaxX = Math.max(nodeMaxX, (L.x.get(n.id) ?? 0) + (L.nodeW.get(n.id) ?? 0));
-		// Pre-fix dagre width was 754 with ink at 776 — width must stay ≥
-		// ink, which here strictly exceeds the node extent.
-		assert.ok(L.width > nodeMaxX + 1, `layout width ${L.width} should exceed node extent ${nodeMaxX}`);
+		// The arrow that bowed past the nodes (ink at 776) was one another path
+		// implies, so it is no longer drawn (2026-12-31).
+		assert.ok(L.width >= nodeMaxX && L.width < 776, `layout width ${L.width}, nodes end at ${nodeMaxX}`);
 	});
 });

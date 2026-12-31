@@ -24,7 +24,7 @@ import type { PiEngine } from "../src/agent/models.ts";
 
 after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
 
-const guide = (k: string) => fs.readFileSync(path.join(import.meta.dirname, "..", "src/agent/prompts/figures", `${k}.md`), "utf8");
+const guide = (k: string) => fs.readFileSync(path.join(import.meta.dirname, "..", "src/agent/prompts/figures", `${k}.md`), "utf8").replaceAll("\r\n", "\n");
 const system = (agent: { state: { messages: Array<{ role: string; content: unknown }> } }) => JSON.stringify(agent.state.messages[0]!.content);
 function fauxEngine(): PiEngine {
 	const faux = createFauxCore({});

@@ -135,6 +135,23 @@ export function topoFor(nodes: readonly LayoutNode[], edges: ReadonlyArray<{ fro
 	return { order, depth };
 }
 
+/** The arrows worth drawing: one that a longer path already implies only adds
+ *  a crossing. Taken out one at a time, so nothing ever loses its last path. */
+export function essentialEdges(edges: ReadonlyArray<{ from: string; to: string }>): Array<{ from: string; to: string }> {
+	const seen = new Set<string>();
+	let kept = edges.filter((e) => {
+		const key = JSON.stringify([e.from, e.to]);
+		return e.from !== e.to && !seen.has(key) && !!seen.add(key);
+	});
+	for (const e of [...kept]) {
+		const rest = kept.filter((k) => k !== e);
+		const reached = new Set([e.from]);
+		for (const id of reached) for (const k of rest) if (k.from === id) reached.add(k.to);
+		if (reached.has(e.to)) kept = rest;
+	}
+	return kept;
+}
+
 /** Placement — dagre (mermaid's engine, owner round 8): Sugiyama-style
  *  layered layout, TB, with our geometry (text-first sized boxes,
  *  GAP_X/GAP_Y
@@ -167,14 +184,31 @@ export function blockLayout(nodes: readonly LayoutNode[], edges: ReadonlyArray<{
 		nodeW.set(n.id, nodeWidth(lines));
 		g.setNode(n.id, { width: nodeW.get(n.id)!, height: h });
 	}
-	for (const e of edges) {
+	for (const e of essentialEdges(edges)) {
 		if (ids.has(e.from) && ids.has(e.to)) {
 			g.setEdge(e.from, e.to, { label: "", width: 0, height: 0 });
 			routed.push(e);
 		}
 	}
+	// Every topic to start with sits on the top row (owner, 2026-12-31): dagre
+	// alone drops one to just above whatever needs it. An invisible root over
+	// all of them holds the row, then goes; `lift` takes its space back.
+	const into = new Set(routed.map((e) => e.to));
+	const starts = nodes.filter((n) => !into.has(n.id));
+	const pinned = routed.length > 0 && starts.length > 1;
+	const root = "\u0000root";
+	if (pinned) {
+		g.setNode(root, { width: 0, height: 0 });
+		for (const n of starts) g.setEdge(root, n.id, { label: "", width: 0, height: 0, weight: 50 });
+	}
 	// (the d.ts marks opts required; the runtime ignores it)
 	dagreLayout(g, undefined);
+	const lift = pinned ? Math.min(...starts.map((n) => g.node(n.id).y - nodeH.get(n.id)! / 2)) : 0;
+	if (pinned) {
+		for (const n of nodes) g.node(n.id).y -= lift;
+		for (const e of routed) for (const pt of g.edge(e.from, e.to)?.points ?? []) pt.y -= lift;
+		g.graph().height = (g.graph().height ?? 0) - lift;
+	}
 	for (const n of nodes) {
 		const pos = g.node(n.id);
 		const h = nodeH.get(n.id) ?? NODE_H;
@@ -522,6 +556,7 @@ export function PlanDiagram({
 }) {
 	const layout = useMemo(() => blockLayout(nodes, edges), [nodes, edges]);
 	const roles = useMemo(() => planRoles(nodes, edges), [nodes, edges]);
+	const turn = useMemo(() => new Map(topoFor(nodes, edges).order.map((n, i) => [n.id, i + 1])), [nodes, edges]);
 	// Pad only the full-extent render — the plan window's override viewBox is
 	// a deliberate viewport crop, and the popup keeps its own fit margins.
 	const pad = viewBoxOverride ? 0 : (padUnits ?? 0);
@@ -644,6 +679,8 @@ export function PlanDiagram({
 						{/* Rectangular — no corner rounding (owner). */}
 						<rect width={w} height={h} className="fill-card" />
 						<rect width={w} height={h} className={`${role.tint} ${role.line}`} strokeWidth={here ? 2.5 : STROKE_W} />
+						{/* Its place in the teaching order. */}
+						{nodes.length > 1 && <text x={4} y={10} fontSize={9} className="fill-muted-foreground">{turn.get(n.id)}</text>}
 						{status === "visited" && !monochrome && (
 							<text x={w - 4} y={11} textAnchor="end" className="fill-good text-xs font-semibold">✓</text>
 						)}
