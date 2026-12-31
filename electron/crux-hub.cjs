@@ -831,7 +831,11 @@ function createCruxHub({ app, BrowserWindow, session, shell, log = () => {}, tim
 		if (!/^\d+\.\d+\.\d+$/.test(version) || !url.startsWith(RELEASES)) return { available: false };
 		const current = currentVersion(app.getPath("userData"), app.getVersion());
 		const patch = usablePatch(latest, app.getVersion(), current, failedVersions(app.getPath("userData")));
-		return { available: newerVersion(version, current), version, current, url, notes: text(latest.notes, 300), patch: Boolean(patch) };
+		// What's new, shown before installing: plain text only, at most 12 lines.
+		const changes = (Array.isArray(latest.changes) ? latest.changes : []).slice(0, 40)
+			.map((c) => ({ title: typeof c?.title === "string" ? c.title.slice(0, 120) : "", text: typeof c?.text === "string" ? c.text.slice(0, 300) : "" }))
+			.filter((c) => c.title || c.text).slice(0, 12);
+		return { available: newerVersion(version, current), version, current, url, notes: text(latest.notes, 300), ...(changes.length ? { changes } : {}), patch: Boolean(patch) };
 	}
 	// Background download (0.8.0): the patch named in latest.json, unpacked beside the running one but not active yet.
 	// The window shows the green Restart bar once this resolves; Restart (applyUpdate) then takes a moment.

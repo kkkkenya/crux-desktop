@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { releaseNotes } from "./release-notes.mjs";
 import { checkRelease } from "./release-checks.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -54,10 +55,10 @@ if (up.status !== 0) fail("the upload failed");
 const web = process.env.CRUX_WEB_DIR || path.resolve(root, "..", "discord-sync-bot");
 const latestFile = path.join(web, "study", "web", "public", "desktop", "latest.json");
 const latest = JSON.parse(fs.readFileSync(latestFile, "utf8"));
-const firstLine = fs.readFileSync(notesFile, "utf8").split(/\r?\n/).find((l) => l.startsWith("- **"))?.replace(/^- \*\*(.+?)\*\*.*$/, "$1") ?? "";
+const { headline: firstLine, changes } = releaseNotes(fs.readFileSync(notesFile, "utf8"));
 const keepPatch = latest.patch && latest.patch.shell !== version ? { patch: latest.patch } : {};
 fs.writeFileSync(latestFile, `${JSON.stringify({
 	version, url: "https://github.com/kkkkenya/crux-desktop/releases/latest/download/Crux-Setup.exe",
-	notes: firstLine || latest.notes, released: new Date().toISOString().slice(0, 10), ...keepPatch, installer,
+	notes: firstLine || latest.notes, changes, released: new Date().toISOString().slice(0, 10), ...keepPatch, installer,
 }, null, 2)}\n`);
 console.log(`crux-installer-release: wrote ${latestFile}. Commit and push Crux web so installed apps see it.`);

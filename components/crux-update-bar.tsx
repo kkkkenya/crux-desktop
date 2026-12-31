@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cruxBridge } from "@/components/crux-study";
+import type { CruxChange } from "@/components/crux-hub";
 
 type Bar = { kind: "patch" | "installer"; version: string; phase: "ready" | "working" | "failed"; error?: string };
 const CHECK_MS = 6 * 60 * 60 * 1000;
@@ -28,6 +29,22 @@ export function barCopy(bar: Bar): { text: string; action: string | null } {
 	return { text: `Crux Harness ${bar.version} is ready. Your sessions and notes stay.`, action: "Restart" };
 }
 
+/** What the update brings: the list, or the one-line note of a release without one. Pure, for tests. */
+export const changesOf = (u: { changes?: CruxChange[]; notes?: string }): CruxChange[] =>
+	u.changes?.length ? u.changes : u.notes ? [{ title: "", text: u.notes }] : [];
+
+export function CruxChanges({ version, changes }: { version: string; changes: CruxChange[] }) {
+	return (
+		<section id="crux-update-changes" data-testid="crux-update-changes" aria-label={`What's new in ${version}`}
+			className="max-h-[60vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-popover p-4 text-sm text-popover-foreground shadow-lg">
+			<h2 className="font-semibold">What&apos;s new in {version}</h2>
+			<ul className="mt-2 list-disc space-y-1.5 pl-5">
+				{changes.map((c, i) => <li key={i}>{c.title && <b className="font-semibold">{c.title}</b>}{c.title && c.text ? " " : ""}{c.text}</li>)}
+			</ul>
+		</section>
+	);
+}
+
 /** Whether the welcome plays on this open: a version not welcomed yet, and motion allowed. Pure, for tests. */
 export const welcomeDue = (current: string | undefined, welcomed: string | null, reducedMotion: boolean) => Boolean(current) && welcomed !== current && !reducedMotion;
 
@@ -36,6 +53,8 @@ type Bridge = NonNullable<ReturnType<typeof cruxBridge>> & { stageUpdate?: () =>
 export function CruxUpdates() {
 	const [bar, setBar] = useState<Bar | null>(null);
 	const [hidden, setHidden] = useState(false);
+	const [changes, setChanges] = useState<CruxChange[]>([]);
+	const [showChanges, setShowChanges] = useState(false);
 	const [welcome, setWelcome] = useState<"off" | "on" | "leaving">("off");
 	const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -57,6 +76,7 @@ export function CruxUpdates() {
 		if (first && welcomeDue(current, read(WELCOMED), window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false)) setWelcome("on");
 		if (current) write(WELCOMED, current);
 		if (!available || !version) return;
+		setChanges(changesOf(reply.value));
 		if (patch) {
 			if (bridge.stageUpdate) {
 				const staged = await bridge.stageUpdate().catch(() => null);
@@ -96,9 +116,15 @@ export function CruxUpdates() {
 	return (
 		<>
 			{copy && (
-				<div role="status" data-testid="crux-update-bar" className="lh-no-drag fixed inset-x-0 top-2 z-[60] flex justify-center px-4">
+				<div role="status" data-testid="crux-update-bar" className="lh-no-drag fixed inset-x-0 top-2 z-[60] flex flex-col items-center gap-2 px-4">
 					<div className="flex max-w-xl items-center gap-3 rounded-full bg-[#1e8e4e] py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg">
 						<span>{copy.text}</span>
+						{bar?.phase === "ready" && changes.length > 0 && (
+							<button type="button" aria-expanded={showChanges} aria-controls="crux-update-changes" onClick={() => setShowChanges((v) => !v)} data-testid="crux-update-whats-new"
+								className="shrink-0 cursor-pointer rounded-full px-2 py-1 text-xs font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+								What&apos;s new
+							</button>
+						)}
 						{copy.action && (
 							<button type="button" onClick={() => void restart()} data-testid="crux-update-restart"
 								className="cursor-pointer rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#14653a] hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
@@ -109,6 +135,7 @@ export function CruxUpdates() {
 							<button type="button" aria-label="Hide until later" onClick={() => setHidden(true)} className="cursor-pointer rounded-full px-2 py-1 text-white/80 hover:text-white">×</button>
 						)}
 					</div>
+					{showChanges && bar?.phase === "ready" && changes.length > 0 && <CruxChanges version={bar.version} changes={changes} />}
 				</div>
 			)}
 			{welcome !== "off" && (
