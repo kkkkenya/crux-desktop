@@ -110,6 +110,7 @@ class AgyTurn {
 	private readonly output: AssistantMessage;
 	private textContentIndex: number | null = null;
 	private thinkingContentIndex: number | null = null;
+	private allowImageRead = false;
 	started = false;
 	finished = false;
 
@@ -118,6 +119,10 @@ class AgyTurn {
 		model: Model<Api>,
 	) {
 		this.output = createOutput(model);
+	}
+
+	setAllowImageRead(allow: boolean): void {
+		this.allowImageRead = allow;
 	}
 
 	handle(event: AgyCliEvent): void {
@@ -159,10 +164,11 @@ class AgyTurn {
 			case "toolStep": {
 				this.closeThinkingBlock();
 				this.closeTextBlock();
-				// `view_file` is permitted solely when images are staged in the isolated workspace.
+				// `read_file` (and legacy `view_file`) is permitted solely when images are staged in the isolated workspace.
 				// Any harness MCP tool call is admitted exclusively from the authenticated HTTP bridge,
 				// never from stdout alone.
-				if (event.toolName !== "view_file" && !event.toolName.startsWith(`mcp_${AGY_BRIDGE_SERVER_NAME}_`) && event.toolName !== "call_mcp_tool") {
+				const isStagedImageRead = this.allowImageRead && (event.toolName === "read_file" || event.toolName === "view_file");
+				if (!isStagedImageRead && !event.toolName.startsWith(`mcp_${AGY_BRIDGE_SERVER_NAME}_`) && event.toolName !== "call_mcp_tool") {
 					this.fail(`agy CLI emitted an unsupported native tool call: ${event.toolName}`, "error");
 				}
 				return;
@@ -295,7 +301,7 @@ type AgyTurnFiles = {
 };
 
 function buildAgentMarkdown(systemPrompt: string, hasImages: boolean): string {
-	const toolsList = hasImages ? "[view_file]" : "[]";
+	const toolsList = hasImages ? "[read_file]" : "[]";
 	return [
 		"---",
 		`name: ${CUSTOM_AGENT_NAME}`,
@@ -418,6 +424,7 @@ class AgyProcess implements LiveProcess {
 		readonly sessionId: string | undefined,
 		private readonly configuration: unknown,
 		private conversation: unknown[],
+		private readonly hasImages: boolean,
 	) {}
 
 	start(stdinLine: string, signal: AbortSignal | undefined): void {
@@ -503,6 +510,7 @@ class AgyProcess implements LiveProcess {
 		this.admitted = [];
 		this.conversation = structuredClone(conversationForReuse(messages));
 		this.turn = turn;
+		this.turn.setAllowImageRead(this.hasImages);
 		this.setSignal(signal);
 		if (this.stopping) return;
 		for (const call of admitted) {
@@ -645,6 +653,8 @@ async function startAgyProcess(
 		return;
 	}
 	const input = toAgyInput(context.messages);
+	const hasImages = input.images.length > 0;
+	turn.setAllowImageRead(hasImages);
 	let cliProcess: AgyProcess | undefined;
 	const bridge = await createAgyToolBridge(input.tools, {
 		onCall: () => cliProcess?.scheduleAdmissionFlush(),
@@ -694,6 +704,7 @@ async function startAgyProcess(
 		options?.sessionId,
 		configuration,
 		structuredClone(conversationForReuse(context.messages)),
+		hasImages,
 	);
 	cliProcess.start(toAgyStreamJsonLine(input.promptText), options?.signal);
 }

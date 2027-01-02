@@ -37,6 +37,7 @@ import { runSubmitAgent, healStringifiedArrays } from "./submit-agent.ts";
 import { transcribeImage, transcribePdf, visionPages, type TranscribeOptions } from "./notes-transcriber.ts";
 import { pdfImageFallback } from "../pdf-fallback.ts";
 import { pictureReadPlan } from "../pdf-disclaimer.ts";
+import { IMAGE_IMPORT_NO_VISION_MESSAGE } from "../../core/image-ocr-fallback.ts";
 
 /** An import's result: the stats, plus one plain note when pictures were not read. */
 export type NotesImportStats = EmissionStats & { notice?: string };
@@ -1433,7 +1434,14 @@ export function createExtractionPipeline(deps: ExtractionPipelineDeps): Extracti
 	 *  on, no vision stage required. Otherwise one registry row in the
 	 *  "transcribing" phase, abortable source-wide like the chunk jobs. */
 	async function transcribeSource(id: string, input: Exclude<NotesImportInput, { text: string }>): Promise<{ text: string; notice?: string }> {
-		if ("image" in input) return runTranscription(id, input.filePath, (opts) => transcribeImage(input.image, input.mimeType, opts));
+		if ("image" in input) {
+			return runTranscription(id, input.filePath, (opts) => transcribeImage(input.image, input.mimeType, opts), (base) => {
+				if (base.model.input.includes("image")) return { engine: base };
+				const fallback = pdfImageFallback();
+				if (fallback) return { engine: fallback };
+				throw new NotesImportError("failed", { nodes: 0, chains: 0 }, IMAGE_IMPORT_NO_VISION_MESSAGE);
+			});
+		}
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "lh-import-"));
 		try {
 			const pdfPath = path.join(dir, "import.pdf");

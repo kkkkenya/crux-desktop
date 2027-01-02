@@ -5,6 +5,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute, type ImageFileResult } from "../tool-execute.ts";
 import { resolveSourcePath } from "./fs-shared.ts";
 import { detectSupportedImageMimeTypeFromFile, processImage } from "../image-processing/index.ts";
+import { IMAGE_MODEL_FALLBACK_GUIDANCE } from "../../core/image-ocr-fallback.ts";
 
 /**
  * The read tool — sources v0 (2026-09): a Node port of pi's read semantics
@@ -109,12 +110,16 @@ export function createReadTool(model?: ReadModel): AgentTool<typeof readInput> {
 				const note = processed.ok
 					? [`Read image file [${processed.mimeType}]`, ...processed.hints]
 					: [`Read image file [${mime}]`, processed.message];
-				if (model && !model.input.includes("image")) {
-					note.push("[Current model does not support images. The image will be omitted from this request.]");
+				const modelSupportsImages = !model || model.input.includes("image");
+				if (!modelSupportsImages) {
+					note.push(
+						"[Current model does not support images. The image will be omitted from this request.]",
+						IMAGE_MODEL_FALLBACK_GUIDANCE,
+					);
 				}
 				return {
 					text: note.join("\n"),
-					...(processed.ok ? { images: [{ data: processed.data, mimeType: processed.mimeType }] } : {}),
+					...(processed.ok && modelSupportsImages ? { images: [{ data: processed.data, mimeType: processed.mimeType }] } : {}),
 				};
 			}
 			return readTextSlice(buffer.toString("utf-8"), offset, limit);

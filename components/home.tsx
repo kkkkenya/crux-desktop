@@ -20,6 +20,8 @@ import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { SourceDocumentsPicker } from "@/components/session-documents";
+import { ImageOcrHelper } from "@/components/image-ocr-helper";
+import { isImageReadError } from "@/src/core/image-ocr-fallback";
 import { SessionStarter, sessionRequest } from "@/components/start-session";
 import type { DueReview, GraphSnapshot, TurnUsage } from "@/src/core";
 
@@ -357,6 +359,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{startError}</p>}
+					{startError && isImageReadError(startError) && <ImageOcrHelper />}
 					<form
 						data-attachment-composer=""
 						className="flex items-end gap-1.5 rounded-xl border bg-card p-1.5 transition-colors focus-within:border-wall"

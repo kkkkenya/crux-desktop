@@ -284,6 +284,49 @@ describe("streamAntigravityCli + multi-session MCP bridge + live process reuse",
 		assert.equal(secondMsg.usage.totalTokens, 190);
 		assert.ok(capturedCwd.length > 0);
 	});
+
+	it("permits read_file when images are staged and rejects it when no images are staged", async () => {
+		const runWithReadFile = async (withImage: boolean) => {
+			let capturedAgentMd = "";
+			const streamFn = createAntigravityCliStreamFunction(async (_args, options) => {
+				capturedAgentMd = readFileSync(join(options.cwd, ".agents", "agents", "crux-tutor.md"), "utf8");
+				const child = makeFakeChild();
+				child.stdin.once("data", () => {
+					child.stdout.write('{"event":"init","conversation_id":"00000000-0000-4000-8000-000000000002","init":{}}\n');
+					child.stdout.write('{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"tool","tool_name":"read_file"}}\n');
+					child.stdout.write('{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"tool","tool_name":"read_file"}}\n');
+					child.stdout.write('{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"agent_response","text_delta":"I see a red square."}}\n');
+					child.stdout.write('{"event":"result","result":{"status":"SUCCESS","response":"I see a red square."}}\n');
+				});
+				return child as never;
+			});
+			const model = DEFAULT_ANTIGRAVITY_CLI_MODELS[0]!;
+			const content = withImage
+				? [
+					{ type: "text" as const, text: "What is in this image?" },
+					{ type: "image" as const, mimeType: "image/png", data: "YWJj" },
+				]
+				: "Hello without images";
+			const msg = await streamFn(
+				model,
+				normalizeContext({ systemPrompt: "Tutor", tools: [], messages: [{ role: "user", content, timestamp: 1 }] }),
+				{ sessionId: withImage ? "sess-img" : "sess-no-img", reasoning: "low" },
+			).result();
+			return { msg, capturedAgentMd };
+		};
+
+		const withImg = await runWithReadFile(true);
+		assert.match(withImg.capturedAgentMd, /tools: \[read_file\]/);
+		assert.equal(withImg.msg.stopReason, "stop");
+		const textBlock = withImg.msg.content.find((b) => b.type === "text");
+		assert.ok(textBlock && textBlock.type === "text");
+		assert.match(textBlock.text, /I see a red square\./);
+
+		const withoutImg = await runWithReadFile(false);
+		assert.match(withoutImg.capturedAgentMd, /tools: \[\]/);
+		assert.equal(withoutImg.msg.stopReason, "error");
+		assert.match(withoutImg.msg.errorMessage ?? "", /unsupported native tool call: read_file/);
+	});
 });
 
 describe("opt-in, HTTP status guard, and catalog federation", () => {

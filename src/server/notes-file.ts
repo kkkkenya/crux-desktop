@@ -10,6 +10,8 @@
  */
 import { convertPdf } from "../agent/subagents/pdf-ops.ts";
 import { joinPages } from "../agent/subagents/pdf-markdown.ts";
+import { detectSupportedImageMimeType } from "../agent/image-processing/index.ts";
+import { IMAGE_REFUSAL_MESSAGE, SCANNED_PDF_REFUSAL_MESSAGE } from "../core/image-ocr-fallback.ts";
 
 export const MAX_PDF_PAGES = 1000;
 const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
@@ -19,7 +21,10 @@ export type NotesFile = { kind: "notes"; text: string; pdf?: true; notice?: stri
 /** A PDF becomes page-marked Markdown; any other file is read as text. */
 export async function readNotesFile(file: File): Promise<NotesFile> {
 	const bytes = new Uint8Array(await file.arrayBuffer());
-	if (!PDF_MAGIC.every((byte, i) => bytes[i] === byte)) return { kind: "notes", text: new TextDecoder().decode(bytes) };
+	if (!PDF_MAGIC.every((byte, i) => bytes[i] === byte)) {
+		if (detectSupportedImageMimeType(bytes)) return { kind: "refused", error: IMAGE_REFUSAL_MESSAGE };
+		return { kind: "notes", text: new TextDecoder().decode(bytes) };
+	}
 	const pdf = await convertPdf(bytes, MAX_PDF_PAGES);
 	switch (pdf.kind) {
 		case "unreadable":
@@ -28,7 +33,7 @@ export async function readNotesFile(file: File): Promise<NotesFile> {
 			return { kind: "refused", error: "Too long. Max 1,000 pages." };
 		case "converted": {
 			const text = joinPages(pdf.pages);
-			if (!text) return { kind: "refused", error: "OCR not supported yet." };
+			if (!text) return { kind: "refused", error: SCANNED_PDF_REFUSAL_MESSAGE };
 			const skipped = pdf.pages.filter((page) => page.kind === "image-only").length;
 			const omission = skipped > 0 ? ` Skipped ${skipped} image-only ${skipped === 1 ? "page" : "pages"}; OCR is not supported.` : "";
 			return { kind: "notes", text, pdf: true, notice: `Scanned pages may have errors.${omission}` };

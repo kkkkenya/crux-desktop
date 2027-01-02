@@ -30,7 +30,7 @@ function stageBlock(
 	const index = images.length + 1;
 	const filename = `.crux-image-${index}.${extensionForMime(block.mimeType)}`;
 	images.push({ filename, mimeType: block.mimeType, data: block.data });
-	return `[Attached image: @${filename} — call view_file on "${filename}" in the workspace to inspect it.]`;
+	return `[Attached image: @${filename} — call read_file on "${filename}" in the workspace to inspect it.]`;
 }
 
 function formatContent(
